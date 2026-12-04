@@ -1,0 +1,13 @@
+{
+  "name": "letterwell-browser-tests",
+  "private": true,
+  "description": "Optional browser tests only. Letterwell itself does not require Node.js.",
+  "scripts": {
+    "test": "playwright test",
+    "format:check": "prettier --check src/letterwell/static src/letterwell/templates tests/browser.spec.mjs playwright.config.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.57.0",
+    "prettier": "^3.10.2"
+  }
+}

@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f6f5f0" />
+    <meta
+      name="description"
+      content="Letterwell turns your rough notes into thoughtful emails."
+    />
+    <title>Letterwell — A little clarity, beautifully written.</title>
+    <link rel="icon" type="image/svg+xml" href="/static/icon.svg" />
+    <link rel="stylesheet" href="/static/styles.css" />
+    <script type="module" src="/static/app.js"></script>
+  </head>
+  <body>
+    <div class="page">
+      <header class="topbar">
+        <a class="brand" href="/" aria-label="Letterwell home"
+          ><img src="/static/icon.svg" alt="" width="34" height="34" /><span
+            >letterwell<span class="brand-dot">.</span></span
+          ></a
+        >
+        <label class="language"
+          ><span data-i18n="language">Language</span>
+          <select id="locale" aria-label="Language">
+            <option value="en-US">English</option>
+            <option value="es-ES">Español</option>
+          </select>
+        </label>
+      </header>
+      <main>
+        <section class="intro" aria-labelledby="headline">
+          <p class="eyebrow" data-i18n="eyebrow">
+            A LITTLE CLARITY GOES A LONG WAY
+          </p>
+          <h1 id="headline" data-i18n="headline">
+            Your thoughts.<br />A little more considered.
+          </h1>
+          <p class="lede" data-i18n="lede">
+            From a few rough notes to an email that sounds like you, at your
+            best.
+          </p>
+        </section>
+        <div class="workspace">
+          <section class="editor panel" aria-labelledby="notes-heading">
+            <div class="panel-heading">
+              <span class="step">01</span>
+              <h2 id="notes-heading" data-i18n="start">
+                Start with what’s on your mind
+              </h2>
+            </div>
+            <form id="email-form">
+              <label for="thoughts" data-i18n="notes">Your notes</label>
+              <p id="notes-help" class="hint" data-i18n="notesHelp">
+                An idea, a few bullet points, or a messy first draft. We’ll find
+                the words.
+              </p>
+              <textarea
+                id="thoughts"
+                name="thoughts"
+                rows="6"
+                required
+                maxlength="5000"
+                aria-describedby="notes-help notes-count"
+                data-placeholder="notesPlaceholder"
+                placeholder="e.g. Thank Sam for the meeting. Loved the proposal, but need until Friday to review the budget."
+              ></textarea>
+              <div class="field-meta">
+                <span data-i18n="noPerfect">No perfect sentences required.</span
+                ><span id="notes-count">0 / 5,000</span>
+              </div>
+              <fieldset class="tone-field">
+                <legend data-i18n="tone">Set the tone</legend>
+                <div class="tones">
+                  <label
+                    ><input
+                      type="radio"
+                      name="tone"
+                      value="professional"
+                      checked
+                    /><span data-i18n="professional">Professional</span></label
+                  >
+                  <label
+                    ><input type="radio" name="tone" value="warm" /><span
+                      data-i18n="warm"
+                      >Warm</span
+                    ></label
+                  >
+                  <label
+                    ><input type="radio" name="tone" value="concise" /><span
+                      data-i18n="concise"
+                      >Concise</span
+                    ></label
+                  >
+                  <label
+                    ><input type="radio" name="tone" value="formal" /><span
+                      data-i18n="formal"
+                      >Formal</span
+                    ></label
+                  >
+                  <label
+                    ><input type="radio" name="tone" value="casual" /><span
+                      data-i18n="casual"
+                      >Casual</span
+                    ></label
+                  >
+                  <label
+                    ><input type="radio" name="tone" value="persuasive" /><span
+                      data-i18n="persuasive"
+                      >Persuasive</span
+                    ></label
+                  >
+                </div>
+              </fieldset>
+              <details class="context">
+                <summary>
+                  <span data-i18n="reply">Replying to something?</span
+                  ><span class="optional" data-i18n="optional">OPTIONAL</span>
+                </summary>
+                <label for="context" data-i18n="original">Original email</label>
+                <p class="hint" data-i18n="contextHelp">
+                  Add the email you’re replying to for a more thoughtful
+                  response.
+                </p>
+                <textarea
+                  id="context"
+                  name="context"
+                  rows="4"
+                  maxlength="10000"
+                  data-placeholder="contextPlaceholder"
+                  placeholder="Paste the original email here…"
+                ></textarea>
+              </details>
+              <div id="password-field" class="password-field" hidden>
+                <label for="access-token" data-i18n="password"
+                  >Access password</label
+                >
+                <input
+                  id="access-token"
+                  name="access-token"
+                  type="password"
+                  autocomplete="off"
+                  spellcheck="false"
+                  maxlength="256"
+                />
+                <p class="hint" data-i18n="passwordHelp">
+                  Use the password from this site’s host. It is kept only in
+                  this tab.
+                </p>
+              </div>
+              <div id="error" class="error" role="alert" hidden></div>
+              <button id="generate" class="primary" type="submit" disabled>
+                <span id="generate-label" data-i18n="write">Write my email</span
+                ><span aria-hidden="true">↗</span>
+              </button>
+              <p class="shortcut" data-i18n="shortcut">
+                Or press ⌘ / Ctrl + Enter
+              </p>
+            </form>
+          </section>
+          <section
+            class="result panel"
+            aria-labelledby="result-heading"
+            aria-busy="false"
+          >
+            <div class="panel-heading">
+              <span class="step">02</span>
+              <h2 id="result-heading" data-i18n="result">Make it your own</h2>
+              <span class="draft-tag" data-i18n="draft">YOUR DRAFT</span>
+            </div>
+            <div id="empty-state" class="empty-state">
+              <span class="empty-mark" aria-hidden="true">✎</span>
+              <h3 data-i18n="emptyTitle">Good words start here.</h3>
+              <p data-i18n="emptyHelp">
+                Add your notes and choose a tone.<br />We’ll take care of the
+                first draft.
+              </p>
+            </div>
+            <label for="output" class="sr-only" data-i18n="yourEmail"
+              >Your email</label
+            >
+            <textarea
+              id="output"
+              class="output"
+              rows="16"
+              hidden
+              spellcheck="true"
+            ></textarea>
+            <div class="result-bottom">
+              <p data-i18n="editHint">
+                A first draft, with room for your finishing touch.
+              </p>
+              <button
+                type="button"
+                id="copy"
+                class="copy"
+                disabled
+                data-i18n="copy"
+              >
+                Copy email
+              </button>
+            </div>
+            <p id="status" class="status" role="status" aria-live="polite"></p>
+          </section>
+        </div>
+        <p class="privacy">
+          <span aria-hidden="true">◇</span
+          ><span data-i18n="privacy"
+            >Your notes are sent to Anthropic to write your email. Letterwell
+            does not save them.</span
+          >
+        </p>
+        <noscript
+          ><p class="error">
+            Please enable JavaScript to use the email editor.
+          </p></noscript
+        >
+      </main>
+      <footer>
+        <span data-i18n="footer">Thoughtfully written. Simply sent by you.</span
+        ><span>Letterwell · XaviLab, LLC</span>
+      </footer>
+    </div>
+  </body>
+</html>

@@ -1,0 +1,28 @@
+[Unit]
+Description=Letterwell email writing assistant
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=letterwell
+Group=letterwell
+WorkingDirectory=/opt/letterwell
+# Pydantic loads /opt/letterwell/.env, readable by the letterwell group.
+Environment=HOST=127.0.0.1
+Environment=PORT=8000
+Environment=TRUSTED_PROXY_IPS=127.0.0.1
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/letterwell/.venv/bin/python -m letterwell
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+RestrictSUIDSGID=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

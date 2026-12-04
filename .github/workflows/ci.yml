@@ -1,0 +1,47 @@
+name: checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ['3.12', '3.14']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -r requirements.txt
+      - run: pip install -e '.[dev]'
+      - run: ruff check src tests
+      - run: ruff format --check src tests
+      - run: pytest -q
+      - run: python -m build
+  browser-and-container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: python -m venv .venv
+      - run: .venv/bin/pip install -r requirements.txt
+      - run: .venv/bin/pip install -e .
+      - run: npm ci
+      - run: npx prettier --check src/letterwell/static src/letterwell/templates tests/browser.spec.mjs playwright.config.mjs
+      - run: npx playwright install --with-deps chromium
+      - run: npm test
+      - run: cp .env.example .env
+      - run: docker compose config --quiet
+      - run: docker compose -f compose.yaml -f compose.production.yaml config --quiet
+      - run: docker compose up -d --build --wait
+      - run: curl --fail http://127.0.0.1:8000/health
+      - run: curl --fail http://127.0.0.1:8000/static/app.js > /dev/null
+      - if: always()
+        run: docker compose down

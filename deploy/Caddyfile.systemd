@@ -1,0 +1,13 @@
+# Replace mail.example.com and you@example.com before installing.
+{
+	email you@example.com
+}
+
+mail.example.com {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy 127.0.0.1:8000 {
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+	}
+}

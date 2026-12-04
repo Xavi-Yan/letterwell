@@ -1,0 +1,319 @@
+const messages = {
+  "en-US": {
+    language: "Language",
+    eyebrow: "A LITTLE CLARITY GOES A LONG WAY",
+    headline: "Your thoughts.\nA little more considered.",
+    lede: "From a few rough notes to an email that sounds like you, at your best.",
+    start: "Start with what’s on your mind",
+    notes: "Your notes",
+    notesHelp:
+      "An idea, a few bullet points, or a messy first draft. We’ll find the words.",
+    notesPlaceholder:
+      "e.g. Thank Sam for the meeting. Loved the proposal, but need until Friday to review the budget.",
+    noPerfect: "No perfect sentences required.",
+    tone: "Set the tone",
+    professional: "Professional",
+    warm: "Warm",
+    concise: "Concise",
+    formal: "Formal",
+    casual: "Casual",
+    persuasive: "Persuasive",
+    reply: "Replying to something?",
+    optional: "OPTIONAL",
+    original: "Original email",
+    contextHelp:
+      "Add the email you’re replying to for a more thoughtful response.",
+    contextPlaceholder: "Paste the original email here…",
+    password: "Access password",
+    passwordHelp:
+      "Use the password from this site’s host. It is kept only in this tab.",
+    write: "Write my email",
+    writing: "Finding the right words…",
+    shortcut: "Or press ⌘ / Ctrl + Enter",
+    result: "Make it your own",
+    draft: "YOUR DRAFT",
+    emptyTitle: "Good words start here.",
+    emptyHelp:
+      "Add your notes and choose a tone.\nWe’ll take care of the first draft.",
+    yourEmail: "Your email",
+    editHint: "A first draft, with room for your finishing touch.",
+    copy: "Copy email",
+    copied: "Copied!",
+    complete: "Your draft is ready. Review and edit before sending.",
+    privacy:
+      "Your notes are sent to Anthropic to write your email. Letterwell does not save them.",
+    footer: "Thoughtfully written. Simply sent by you.",
+    required: "Add a few notes first.",
+    configError:
+      "Could not load the editor configuration. Please reload this page.",
+    networkError:
+      "Cannot reach the server. Check your connection and try again.",
+    copyError:
+      "Could not copy automatically. Select the email text and copy it manually.",
+    unexpected: "The server returned an unexpected response. Please try again.",
+    unauthorized: "Enter the correct access password from this site’s host.",
+    rate_limit: "Too many requests. Please wait a minute before trying again.",
+    provider_rate_limit:
+      "The writing service is busy or its usage limit was reached. Try again later.",
+    provider_timeout: "The writing service timed out. Please try again.",
+    provider_unavailable:
+      "The writing service is temporarily unavailable. Please try again later.",
+    provider_auth:
+      "The server’s API key was rejected. Ask the host to check configuration.",
+    provider_model:
+      "The configured model is unavailable. Ask the host to check ANTHROPIC_MODEL.",
+    provider_request:
+      "The writing service could not complete the request. Please try again later.",
+    provider_response:
+      "The writing service returned an invalid response. Please try again.",
+    provider_refusal:
+      "The writing service declined this request. Please revise your notes.",
+    output_truncated:
+      "The email exceeded the output limit. Shorten your notes and try again.",
+    not_configured: "The host must configure ANTHROPIC_API_KEY on the server.",
+    server_busy: "All writing slots are busy. Please try again shortly.",
+    invalid_input: "Check your notes, tone, language, and input lengths.",
+    body_too_large:
+      "The request is too large. Please shorten your notes or original email.",
+  },
+  "es-ES": {
+    language: "Idioma",
+    eyebrow: "UN POCO DE CLARIDAD LO CAMBIA TODO",
+    headline: "Tus ideas.\nUn poco más cuidadas.",
+    lede: "De unas notas sueltas a un correo que suene a ti, en tu mejor versión.",
+    start: "Empieza con lo que tienes en mente",
+    notes: "Tus notas",
+    notesHelp:
+      "Una idea, unas viñetas o un primer borrador. Encontraremos las palabras.",
+    notesPlaceholder:
+      "Por ejemplo: Agradecer a Sam la reunión. Me gustó la propuesta, pero necesito hasta el viernes para revisar el presupuesto.",
+    noPerfect: "No hacen falta frases perfectas.",
+    tone: "Elige el tono",
+    professional: "Profesional",
+    warm: "Cálido",
+    concise: "Conciso",
+    formal: "Formal",
+    casual: "Informal",
+    persuasive: "Persuasivo",
+    reply: "¿Estás respondiendo a un correo?",
+    optional: "OPCIONAL",
+    original: "Correo original",
+    contextHelp:
+      "Añade el correo al que respondes para obtener una respuesta más adecuada.",
+    contextPlaceholder: "Pega el correo original aquí…",
+    password: "Contraseña de acceso",
+    passwordHelp:
+      "Usa la contraseña del administrador. Solo se conserva en esta pestaña.",
+    write: "Escribir mi correo",
+    writing: "Buscando las palabras…",
+    shortcut: "O pulsa ⌘ / Ctrl + Intro",
+    result: "Dale tu toque personal",
+    draft: "TU BORRADOR",
+    emptyTitle: "Las buenas palabras empiezan aquí.",
+    emptyHelp:
+      "Añade tus notas y elige un tono.\nNos ocupamos del primer borrador.",
+    yourEmail: "Tu correo",
+    editHint: "Un primer borrador, listo para tus últimos retoques.",
+    copy: "Copiar correo",
+    copied: "¡Copiado!",
+    complete: "Tu borrador está listo. Revísalo antes de enviarlo.",
+    privacy:
+      "Tus notas se envían a Anthropic para redactar el correo. Letterwell no las guarda.",
+    footer: "Escrito con cuidado. Enviado por ti.",
+    required: "Añade algunas notas primero.",
+    configError: "No se pudo cargar la configuración. Recarga esta página.",
+    networkError:
+      "No se puede conectar con el servidor. Comprueba tu conexión e inténtalo de nuevo.",
+    copyError:
+      "No se pudo copiar. Selecciona el texto del correo y cópialo manualmente.",
+    unexpected:
+      "El servidor devolvió una respuesta inesperada. Inténtalo de nuevo.",
+    unauthorized:
+      "Introduce la contraseña de acceso que te haya dado el administrador.",
+    rate_limit:
+      "Demasiadas solicitudes. Espera un minuto antes de intentarlo de nuevo.",
+    provider_rate_limit:
+      "El servicio está ocupado o ha alcanzado su límite de uso. Inténtalo más tarde.",
+    provider_timeout: "El servicio ha tardado demasiado. Inténtalo de nuevo.",
+    provider_unavailable:
+      "El servicio no está disponible temporalmente. Inténtalo más tarde.",
+    provider_auth:
+      "La clave API del servidor fue rechazada. Contacta con el administrador.",
+    provider_model:
+      "El modelo configurado no está disponible. El administrador debe revisar ANTHROPIC_MODEL.",
+    provider_request:
+      "El servicio no pudo completar la solicitud. Inténtalo más tarde.",
+    provider_response:
+      "El servicio devolvió una respuesta no válida. Inténtalo de nuevo.",
+    provider_refusal:
+      "El servicio no pudo aceptar la solicitud. Revisa tus notas.",
+    output_truncated:
+      "El correo superó el límite de salida. Acorta las notas e inténtalo de nuevo.",
+    not_configured:
+      "El administrador debe configurar ANTHROPIC_API_KEY en el servidor.",
+    server_busy: "El servicio está ocupado. Inténtalo en unos instantes.",
+    invalid_input:
+      "Revisa tus notas, el tono, el idioma y la longitud del texto.",
+    body_too_large:
+      "La solicitud es demasiado grande. Acorta las notas o el correo original.",
+  },
+};
+
+const $ = (id) => document.getElementById(id);
+const form = $("email-form");
+const thoughts = $("thoughts");
+const output = $("output");
+let locale = (navigator.languages?.[0] || navigator.language || "").startsWith(
+  "es",
+)
+  ? "es-ES"
+  : "en-US";
+try {
+  const saved = localStorage.getItem("letterwell-locale");
+  if (messages[saved]) locale = saved;
+} catch {
+  /* Storage may be disabled; the editor still works. */
+}
+let busy = false;
+let config = null;
+let copyTimer;
+const t = (key) => messages[locale][key] || messages["en-US"][key];
+
+function translate() {
+  document.documentElement.lang = locale === "es-ES" ? "es" : "en";
+  $("locale").value = locale;
+  $("locale").setAttribute("aria-label", t("language"));
+  document.querySelectorAll("[data-i18n]").forEach((element) => {
+    element.textContent = t(element.dataset.i18n);
+  });
+  document.querySelectorAll("[data-placeholder]").forEach((element) => {
+    element.placeholder = t(element.dataset.placeholder);
+  });
+  $("generate-label").textContent = t(busy ? "writing" : "write");
+  thoughts.setCustomValidity("");
+  $("status").textContent = "";
+}
+function error(message) {
+  $("error").textContent = message;
+  $("error").hidden = !message;
+}
+function setBusy(value) {
+  busy = value;
+  $("generate").disabled = value || !config;
+  $("generate-label").textContent = t(value ? "writing" : "write");
+  document.querySelector(".result").setAttribute("aria-busy", String(value));
+  $("status").textContent = value ? t("writing") : "";
+}
+function updateOutput() {
+  const hasText = output.value.length > 0;
+  output.hidden = !hasText;
+  $("empty-state").hidden = hasText;
+  $("copy").disabled = !output.value.trim();
+}
+
+$("locale").addEventListener("change", (event) => {
+  locale = event.target.value;
+  try {
+    localStorage.setItem("letterwell-locale", locale);
+  } catch {
+    /* Optional preference. */
+  }
+  clearTimeout(copyTimer);
+  translate();
+  error("");
+});
+thoughts.addEventListener("input", () => {
+  thoughts.setCustomValidity("");
+  $("notes-count").textContent =
+    `${thoughts.value.length.toLocaleString(locale)} / ${Number(5000).toLocaleString(locale)}`;
+});
+output.addEventListener("input", () => {
+  $("copy").disabled = !output.value.trim();
+  $("copy").textContent = t("copy");
+});
+form.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+    event.preventDefault();
+    if (!busy && config) form.requestSubmit();
+  }
+});
+form.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (busy || !config) return;
+  if (!thoughts.value.trim()) {
+    thoughts.setCustomValidity(t("required"));
+    thoughts.reportValidity();
+    return;
+  }
+  error("");
+  clearTimeout(copyTimer);
+  $("copy").textContent = t("copy");
+  setBusy(true);
+  const controller = new AbortController();
+  const timer = setTimeout(
+    () => controller.abort(),
+    (config.request_timeout_seconds + 5) * 1000,
+  );
+  try {
+    const response = await fetch("/api/generate", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Access-Token": $("access-token").value,
+      },
+      body: JSON.stringify({
+        thoughts: thoughts.value.trim(),
+        tone: form.elements.tone.value,
+        context: $("context").value.trim(),
+        locale,
+      }),
+      signal: controller.signal,
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) {
+      error(t(data?.code) || data?.error || t("unexpected"));
+      return;
+    }
+    if (typeof data?.text !== "string" || !data.text.trim()) {
+      error(t("unexpected"));
+      return;
+    }
+    output.value = data.text;
+    updateOutput();
+  } catch (err) {
+    error(t(err.name === "AbortError" ? "provider_timeout" : "networkError"));
+  } finally {
+    clearTimeout(timer);
+    setBusy(false);
+    if (!$("error").hidden) $("status").textContent = "";
+    else $("status").textContent = t("complete");
+  }
+});
+$("copy").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(output.value);
+    $("copy").textContent = t("copied");
+    clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => {
+      $("copy").textContent = t("copy");
+    }, 2000);
+  } catch {
+    error(t("copyError"));
+    output.focus();
+    output.select();
+  }
+});
+
+translate();
+try {
+  const response = await fetch("/api/config", {
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) throw new Error("Configuration unavailable");
+  config = await response.json();
+  $("password-field").hidden = !config.requires_access_token;
+  $("access-token").required = config.requires_access_token;
+  $("generate").disabled = false;
+} catch {
+  error(t("configError"));
+}

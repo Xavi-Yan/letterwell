@@ -1,0 +1,10 @@
+**
+!pyproject.toml
+!requirements.txt
+!README.md
+!src/
+!src/letterwell/
+!src/letterwell/**
+**/__pycache__
+**/*.pyc
+**/*.egg-info

@@ -1,0 +1,5 @@
+# Automatically loaded for local Docker use; production excludes this file.
+services:
+  app:
+    ports:
+      - "127.0.0.1:8000:8000"

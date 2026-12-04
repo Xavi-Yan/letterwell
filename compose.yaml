@@ -1,0 +1,22 @@
+name: letterwell
+services:
+  app:
+    image: letterwell:${IMAGE_TAG:-local}
+    build: .
+    restart: unless-stopped
+    init: true
+    env_file: .env
+    environment:
+      HOST: 0.0.0.0
+      PORT: 8000
+      TRUSTED_PROXY_IPS: ""
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
