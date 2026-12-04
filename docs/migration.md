@@ -2,9 +2,7 @@
 
 Letterwell replaces the former `email-writer-backend` and
 `email-writing-assistant` projects. The current backend directory is now the
-complete application root. You may rename the directory/repository to
-`letterwell` when moving or publishing it; Python imports use the package name,
-not the checkout directory name.
+complete application root.
 
 ## What carries over
 
