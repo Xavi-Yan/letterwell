@@ -329,3 +329,241 @@ test.describe("draft history", () => {
     ).toBeHidden();
   });
 });
+
+test.describe("reply context", () => {
+  const paste = (page) =>
+    page.getByRole("button", { name: "Paste email", exact: true });
+  const original = (page) => page.locator("#context");
+
+  // Keep browser permission and timing cases isolated from the system clipboard.
+  async function setClipboard(page, text) {
+    await page.evaluate((value) => {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { readText: async () => value },
+      });
+    }, text);
+  }
+
+  test("reads on demand, includes a collapsed message and removes it by keyboard", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      window.reads = 0;
+      Object.defineProperty(navigator, "clipboard", {
+        value: {
+          readText: async () => {
+            window.reads++;
+            return "Hi Sam,\r\nFriday?";
+          },
+        },
+      });
+    });
+    await page.reload();
+    await page.locator("#access-token").fill("browser-test-password");
+    const requests = [];
+    page.on("request", (request) => {
+      if (request.method() === "POST") requests.push(request.postDataJSON());
+    });
+    await page.locator("#thoughts").fill("Yes, Friday works");
+    await page.locator("#locale").selectOption("es-ES");
+    await page.locator("#locale").selectOption("en-US");
+    await expect(paste(page)).toBeVisible();
+    expect(await page.evaluate(() => window.reads)).toBe(0);
+    await paste(page).click();
+    await expect(original(page)).toHaveValue("Hi Sam,\nFriday?");
+    await expect(original(page)).toBeVisible();
+    await page.locator("summary").click();
+    await expect(original(page)).toBeHidden();
+    await expect(
+      page.getByText("Original email included", { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText("Review", { exact: true })).toBeVisible();
+    await expect(page.locator("#context-count")).toHaveText("15 / 10,000");
+    expect(requests).toHaveLength(0);
+    await page.locator("#generate").click();
+    await expect(page.locator("#output")).toHaveValue(/Hello Sam/);
+    expect(requests[0].context).toBe("Hi Sam,\nFriday?");
+    await page.locator("#output").fill("Personal edit");
+    await page
+      .getByRole("button", { name: "Remove", exact: true })
+      .press("Enter");
+    await expect(original(page)).toHaveValue("");
+    await expect(page.locator("#thoughts")).toHaveValue("Yes, Friday works");
+    await expect(page.locator("#output")).toHaveValue("Personal edit");
+    await expect(page.locator("#access-token")).toHaveValue(
+      "browser-test-password",
+    );
+    await page.locator("#thoughts").press("Control+Enter");
+    await expect(page.locator("#draft-position")).toHaveText("Draft 2 of 2");
+    expect(requests.map((payload) => payload.context)).toEqual([
+      "Hi Sam,\nFriday?",
+      "",
+    ]);
+    expect(await page.evaluate(() => window.reads)).toBe(1);
+  });
+
+  for (const scenario of ["denied", "unsupported", "empty", "non-text"]) {
+    test(`${scenario} clipboard opens manual entry without losing the original`, async ({
+      page,
+    }) => {
+      await page.locator("summary").click();
+      await original(page).fill("Keep this message");
+      await page.evaluate((mode) => {
+        Object.defineProperty(navigator, "clipboard", {
+          value:
+            mode === "unsupported"
+              ? undefined
+              : {
+                  readText: async () => {
+                    if (mode === "denied")
+                      throw new DOMException("Blocked", "NotAllowedError");
+                    return mode === "empty" ? "  \n" : "";
+                  },
+                },
+        });
+      }, scenario);
+      const replace = page.getByRole("button", {
+        name: "Replace from clipboard",
+      });
+      await expect(replace).toBeVisible();
+      await replace.click();
+      await expect(original(page)).toBeFocused();
+      await expect(original(page)).toHaveValue("Keep this message");
+      await expect(page.locator("#context-message")).toContainText(/paste/i);
+      await page.locator("#locale").selectOption("es-ES");
+      await expect(page.locator("#context-message")).toContainText(/pega/i);
+      await original(page).fill("Correo manual");
+      await expect(page.locator("#context-message")).toBeHidden();
+      await page.locator("summary").click();
+      await expect(
+        page.getByText("Correo original incluido", { exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Quitar", exact: true }),
+      ).toBeVisible();
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBe(true);
+    });
+  }
+
+  test("honors normalized length and asks before replacing an existing email", async ({
+    page,
+  }) => {
+    const full = "x".repeat(9997) + "\r\n😀";
+    await setClipboard(page, full);
+    await expect(paste(page)).toBeVisible();
+    await paste(page).click();
+    await expect(page.locator("#context-count")).toHaveText("10,000 / 10,000");
+    const replace = page.getByRole("button", {
+      name: "Replace from clipboard",
+    });
+    await setClipboard(page, full + "!");
+    await replace.click();
+    await expect(page.locator("#context-message")).toContainText("10,000");
+    await expect(original(page)).toHaveValue(full.replace("\r", ""));
+    await setClipboard(page, "New email");
+    page.once("dialog", (dialog) => dialog.dismiss());
+    await replace.click();
+    await expect(original(page)).toHaveValue(full.replace("\r", ""));
+    page.once("dialog", (dialog) => dialog.accept());
+    await replace.click();
+    await expect(original(page)).toHaveValue("New email");
+    await expect(page.locator("#context-count")).toHaveText("9 / 10,000");
+  });
+
+  test("uses the server limit for clipboard and manual paste without truncating", async ({
+    page,
+  }) => {
+    await page.route("**/api/config", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        json: { ...(await response.json()), max_context_length: 8 },
+      });
+    });
+    await page.reload();
+    await expect(page.locator("#generate")).toBeEnabled();
+    await setClipboard(page, "123456789");
+    await expect(paste(page)).toBeVisible();
+    await paste(page).click();
+    await expect(original(page)).toHaveAttribute("maxlength", "8");
+    await expect(original(page)).toHaveValue("");
+    await expect(original(page)).toBeFocused();
+    await original(page).fill("abc");
+    const prevented = await original(page).evaluate((el) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData("text/plain", "123456");
+      return !el.dispatchEvent(
+        new ClipboardEvent("paste", {
+          clipboardData,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+    expect(prevented).toBe(true);
+    await expect(page.locator("#context-message")).toContainText("8");
+    await expect(original(page)).toHaveValue("abc");
+  });
+
+  for (const action of ["edit", "cancel", "remove"]) {
+    test(`${action} invalidates a pending read and keeps generation consistent`, async ({
+      page,
+    }) => {
+      await page.locator("#thoughts").fill("Thank Sam");
+      const requests = [];
+      page.on("request", (r) => {
+        if (r.method() === "POST") requests.push(r.postDataJSON());
+      });
+      await page.evaluate(() => {
+        Object.defineProperty(navigator, "clipboard", {
+          value: {
+            readText: () =>
+              new Promise((resolve) => {
+                window.finishRead = resolve;
+              }),
+          },
+        });
+      });
+      await expect(paste(page)).toBeVisible();
+      if (action === "remove") {
+        await page.locator("summary").click();
+        await original(page).fill("Remove me");
+        await page
+          .getByRole("button", { name: "Replace from clipboard" })
+          .click();
+      } else await paste(page).click();
+      await expect(page.locator("#generate")).toBeDisabled();
+      await page.locator("#thoughts").press("Control+Enter");
+      await page
+        .locator("#email-form")
+        .evaluate((form) => form.requestSubmit());
+      expect(requests).toHaveLength(0);
+      if (action === "edit") {
+        if (!(await original(page).isVisible()))
+          await page.locator("summary").click();
+        await original(page).fill("Newer edit");
+      } else if (action === "cancel") {
+        await page.getByRole("button", { name: "Cancel paste" }).click();
+      } else
+        await page.getByRole("button", { name: "Remove", exact: true }).click();
+      await expect(page.locator("#generate")).toBeEnabled();
+      await page.locator("#generate").click();
+      const dialogs = [];
+      page.on("dialog", async (dialog) => {
+        dialogs.push(dialog.message());
+        await dialog.dismiss();
+      });
+      await page.evaluate(() => window.finishRead("Late message"));
+      await expect(page.locator("#output")).toHaveValue(/Hello Sam/);
+      expect(dialogs).toEqual([]);
+      const expected = action === "edit" ? "Newer edit" : "";
+      await expect(original(page)).toHaveValue(expected);
+      expect(requests.map((r) => r.context)).toEqual([expected]);
+    });
+  }
+});

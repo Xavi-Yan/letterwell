@@ -17,6 +17,7 @@ def test_packaged_page_and_assets_are_served_without_secrets():
         assert "never-send-to-browser" not in page.text
         for path, content_type in [
             ("/static/app.js", "javascript"),
+            ("/static/reply-context.js", "javascript"),
             ("/static/styles.css", "text/css"),
             ("/static/icon.svg", "image/svg+xml"),
         ]:
