@@ -30,6 +30,22 @@ const messages = {
     write: "Write my email",
     writing: "Finding the right words…",
     shortcut: "Or press ⌘ / Ctrl + Enter",
+    reviewTitle: "Check these details",
+    reviewHelp:
+      "These differences may be intentional. Only common formats are checked.",
+    missing: "Missing from draft",
+    added: "New in draft",
+    amount: "Amount",
+    date: "Date",
+    time: "Time",
+    percent: "Percentage",
+    url: "Link",
+    phone: "Phone",
+    email: "Email address",
+    edited:
+      "The check covered the generated draft. Your edits haven’t been checked.",
+    reviewReady:
+      "Your draft is ready. Review the flagged details before sending.",
     result: "Make it your own",
     draft: "YOUR DRAFT",
     emptyTitle: "Good words start here.",
@@ -107,6 +123,22 @@ const messages = {
     write: "Escribir mi correo",
     writing: "Buscando las palabras…",
     shortcut: "O pulsa ⌘ / Ctrl + Intro",
+    reviewTitle: "Revisa estos datos",
+    reviewHelp:
+      "Las diferencias pueden ser intencionadas. Solo se comprueban formatos habituales.",
+    missing: "Falta en el borrador",
+    added: "Nuevo en el borrador",
+    amount: "Importe",
+    date: "Fecha",
+    time: "Hora",
+    percent: "Porcentaje",
+    url: "Enlace",
+    phone: "Teléfono",
+    email: "Dirección de correo",
+    edited:
+      "Solo se comprobó el borrador generado. Tus ediciones no se han comprobado.",
+    reviewReady:
+      "Tu borrador está listo. Revisa los datos señalados antes de enviarlo.",
     result: "Dale tu toque personal",
     draft: "TU BORRADOR",
     emptyTitle: "Las buenas palabras empiezan aquí.",
@@ -177,6 +209,9 @@ try {
 let busy = false;
 let config = null;
 let copyTimer;
+let generatedText = null;
+let warnings = [];
+
 const t = (key) => messages[locale][key] || messages["en-US"][key];
 
 function translate() {
@@ -191,7 +226,7 @@ function translate() {
   });
   $("generate-label").textContent = t(busy ? "writing" : "write");
   thoughts.setCustomValidity("");
-  $("status").textContent = "";
+  renderReview();
 }
 function error(message) {
   $("error").textContent = message;
@@ -204,6 +239,38 @@ function setBusy(value) {
   document.querySelector(".result").setAttribute("aria-busy", String(value));
   $("status").textContent = value ? t("writing") : "";
 }
+function renderReview() {
+  const edited = generatedText !== null && output.value !== generatedText;
+  const panel = $("review");
+  const items = $("review-items");
+  items.replaceChildren();
+  panel.hidden = edited || !warnings.length;
+  if (!panel.hidden) {
+    for (const warning of warnings) {
+      const group = document.createElement("div");
+      const title = document.createElement("strong");
+      title.textContent = t(warning.kind);
+      group.append(title);
+      for (const field of ["missing", "added"]) {
+        if (!warning[field].length) continue;
+        const row = document.createElement("div");
+        const label = document.createElement("span");
+        label.textContent = t(field);
+        const values = document.createElement("bdi");
+        values.textContent = warning[field].join(" · ");
+        row.append(label, values);
+        group.append(row);
+      }
+      items.append(group);
+    }
+  }
+  if (busy) $("status").textContent = t("writing");
+  else if (generatedText === null) $("status").textContent = "";
+  else if (edited) $("status").textContent = t("edited");
+  else
+    $("status").textContent = t(warnings.length ? "reviewReady" : "complete");
+}
+
 function updateOutput() {
   const hasText = output.value.length > 0;
   output.hidden = !hasText;
@@ -228,6 +295,7 @@ thoughts.addEventListener("input", () => {
     `${thoughts.value.length.toLocaleString(locale)} / ${Number(5000).toLocaleString(locale)}`;
 });
 output.addEventListener("input", () => {
+  renderReview();
   $("copy").disabled = !output.value.trim();
   $("copy").textContent = t("copy");
 });
@@ -279,6 +347,8 @@ form.addEventListener("submit", async (event) => {
       return;
     }
     output.value = data.text;
+    generatedText = output.value;
+    warnings = data.warnings ?? [];
     updateOutput();
   } catch (err) {
     error(t(err.name === "AbortError" ? "provider_timeout" : "networkError"));
@@ -286,7 +356,7 @@ form.addEventListener("submit", async (event) => {
     clearTimeout(timer);
     setBusy(false);
     if (!$("error").hidden) $("status").textContent = "";
-    else $("status").textContent = t("complete");
+    else renderReview();
   }
 });
 $("copy").addEventListener("click", async () => {

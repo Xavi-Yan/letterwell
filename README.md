@@ -41,6 +41,7 @@ are billed to the host's Anthropic account.
   an explicit language switcher.
 - Optional original-email context; editable output; one-click copying;
   Cmd/Ctrl+Enter; responsive desktop and mobile layouts.
+- A bilingual review panel flags details missing from or added to a generated draft.
 - Server-side prompts and validation, optional shared access password, per-client
   rate limits, request byte limits, concurrent-call limits, and provider timeouts.
 - Sanitized error responses; no application storage of notes or generated emails.
@@ -59,6 +60,7 @@ Browser ── HTTPS ── Caddy ── private HTTP ── FastAPI ── HTTP
 │   ├── config.py          # Private deployment settings and validation
 │   ├── schemas.py         # Typed API input/output contracts
 │   ├── prompts.py         # Email instructions
+│   ├── verification/      # Extract and compare structured details
 │   ├── provider.py        # Anthropic Messages API boundary
 │   ├── limits.py          # Bounded per-client sliding-window limiter
 │   ├── middleware.py      # Body limits, password, origin checks, security headers
@@ -448,6 +450,37 @@ Legacy clients can still submit `{"prompt":"Write a thank-you email"}` to the
 same endpoint. `prompt` must appear by itself; do not mix it with structured
 fields. This compatibility path still enforces access, body, and rate limits.
 The old `/` API information page is now the application interface.
+
+### Checking draft details
+
+Structured requests can return an optional `warnings` array alongside `text`.
+For example, if the notes say “Budget $2,500” and the draft says “Budget $3,000”,
+the response includes the following information.
+
+```json
+{
+  "text": "Budget $3,000",
+  "warnings": [
+    {"kind": "amount", "missing": ["$2,500"], "added": ["$3,000"]}
+  ]
+}
+```
+
+The server compares the generated draft against the submitted notes without
+another model call. A missing detail appeared in the notes but is absent from
+the draft. A new detail appeared in neither the notes nor the original email.
+Details from the original email are optional. Repeated values count once.
+Legacy prompts and drafts without differences retain the text-only response.
+
+The checker recognizes common dates, times, USD/EUR/GBP amounts, percentages,
+email addresses, HTTP(S) links and phone numbers. It treats `$2,500` and
+`USD 2500.00` as equivalent. Slash dates use month/day in English and day/month
+in Spanish. Two-digit years are interpreted as 2000–2099.
+
+Review the results yourself. Formats can be ambiguous, and the checker cannot
+tell whether two amounts swapped roles or whether a promise changed. After you
+edit the draft, the panel hides because it checked only the generated text.
+Your edits stay in the browser.
 
 ## Operations, updates, and rollback
 

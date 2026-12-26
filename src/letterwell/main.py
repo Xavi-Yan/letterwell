@@ -17,6 +17,7 @@ from letterwell.middleware import ProtectionsMiddleware
 from letterwell.prompts import build_prompt
 from letterwell.provider import ProviderError, generate
 from letterwell.schemas import GenerateRequest, GenerateResponse
+from letterwell.verification import compare_facts
 
 PACKAGE = Path(__file__).resolve().parent
 
@@ -91,7 +92,9 @@ def create_app(
             "request_timeout_seconds": settings.request_timeout_seconds,
         }
 
-    @app.post("/api/generate", response_model=GenerateResponse)
+    @app.post(
+        "/api/generate", response_model=GenerateResponse, response_model_exclude_defaults=True
+    )
     async def generate_email(payload: GenerateRequest, request: Request):
         if not settings.configured:
             return JSONResponse(
@@ -113,6 +116,9 @@ def create_app(
             )
         async with capacity:
             text = await generate(request.app.state.client, settings, build_prompt(payload))
-        return GenerateResponse(text=text)
+        if payload.thoughts is None:  # Legacy prompts may contain arbitrary instructions.
+            return GenerateResponse(text=text)
+        warnings = compare_facts(payload.thoughts, payload.context, text, payload.locale)
+        return GenerateResponse(text=text, warnings=warnings)
 
     return app

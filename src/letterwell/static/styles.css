@@ -544,3 +544,54 @@ h1,
 .empty-state p {
   white-space: pre-line;
 }
+
+.result:has(#review:not([hidden])) .output {
+  min-height: 230px;
+  flex-basis: 230px;
+  margin-bottom: 14px;
+}
+#review {
+  color: #563e1d;
+  background: #fff7e6;
+  border: 1px solid #ebd6aa;
+  border-radius: 8px;
+  padding: 16px;
+  margin: 0 0 20px;
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+#review h3 {
+  margin: 0;
+  font-size: 14px;
+}
+#review p {
+  margin: 4px 0 12px;
+}
+#review-items {
+  display: grid;
+  gap: 10px;
+}
+#review-items > div {
+  border-top: 1px solid #ebd6aa;
+  padding-top: 8px;
+}
+#review-items > div > div {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr;
+  gap: 12px;
+  margin-top: 4px;
+}
+#review-items span {
+  color: #755931;
+}
+#review-items bdi {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 480px) {
+  #review-items > div > div {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}

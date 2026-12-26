@@ -220,3 +220,50 @@ def test_malformed_provider_unicode_returns_safe_gateway_error():
         result = client.post("/api/generate", json={"thoughts": "Thank Sam"})
     assert result.status_code == 502
     assert result.json()["code"] == "provider_response"
+
+
+def test_generated_draft_reports_changed_details_without_another_provider_call(make_client):
+    calls = []
+
+    def provider(request):
+        calls.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "content": [{"type": "text", "text": "Budget $3,000 due March 18."}],
+                "stop_reason": "end_turn",
+            },
+        )
+
+    client = make_client(provider)
+    response = client.post(
+        "/api/generate", json={"thoughts": "Budget $2,500 due March 15. Private note."}
+    )
+    assert response.json() == {
+        "text": "Budget $3,000 due March 18.",
+        "warnings": [
+            {"kind": "amount", "missing": ["$2,500"], "added": ["$3,000"]},
+            {"kind": "date", "missing": ["March 15"], "added": ["March 18"]},
+        ],
+    }
+    assert len(calls) == 1
+
+
+def test_reply_context_can_support_a_detail_but_is_not_a_required_fact(make_client):
+    def provider(request):
+        return httpx.Response(
+            200,
+            json={
+                "content": [{"type": "text", "text": "Yes, 3:00 PM works. Cost: $80."}],
+                "stop_reason": "end_turn",
+            },
+        )
+
+    client = make_client(provider)
+    result = client.post(
+        "/api/generate",
+        json={"thoughts": "Confirm. Quote $90", "context": "15:00 or 16:00? $80?"},
+    )
+    assert result.json()["warnings"] == [{"kind": "amount", "missing": ["$90"], "added": []}]
+    legacy = client.post("/api/generate", json={"prompt": "Reply yes"})
+    assert legacy.json() == {"text": "Yes, 3:00 PM works. Cost: $80."}
