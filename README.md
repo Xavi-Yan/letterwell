@@ -4,7 +4,8 @@
 
 Letterwell turns rough notes into a polished email using Anthropic Claude. Choose
 one of six tones, optionally paste the email you are replying to, and generate an
-English or Spanish draft. Edit the result and copy it into your email client.
+English or Spanish draft. Edit it, then open a new message in your mail app or
+copy a reply into the original conversation.
 Letterwell does not send email or connect to a mailbox.
 
 This is a complete rewrite of the former Express backend and React frontend as
@@ -41,7 +42,8 @@ are billed to the host's Anthropic account.
   an explicit language switcher.
 - Optional original email with clipboard import and manual entry, editable output, one-click copying,
   Cmd/Ctrl+Enter; responsive desktop and mobile layouts.
-- Draft history with separate edits and review warnings for each version.
+- Draft history with separate edits, review warnings, recipient and subject for each version.
+- Open new messages in the default mail app or copy the full edited body.
 - A bilingual review panel flags details missing from or added to a generated draft.
 - Server-side prompts and validation, optional shared access password, per-client
   rate limits, request byte limits, concurrent-call limits, and provider timeouts.
@@ -413,9 +415,9 @@ only when you want another generation. Use your provider's spending controls for
 an account-wide budget. Rate limiting alone is not an account-wide spending cap.
 
 Only the interface language preference is saved in browser local storage.
-Letterwell keeps notes, reply context, drafts and the access password in page
-memory and does not log request bodies. Generating a draft sends the notes
-and any included original email to Anthropic for processing under its data
+Letterwell keeps notes, reply context, drafts, recipients, subjects and the
+access password in page memory and does not log request bodies. Generating a
+draft sends the notes and any included original email to Anthropic under its data
 policies. The access password goes only to the Letterwell server. Configure
 custom proxies and observability systems accordingly.
 
@@ -436,6 +438,29 @@ While the browser is reading, generation waits. Choose **Cancel paste** or
 edit the original email to ignore a late clipboard result. If a paste would
 exceed the displayed limit, shorten the text and try again. Letterwell keeps
 the existing message instead of inserting a partial email.
+
+### Opening a draft in your mail app
+
+For a new message, choose **Add recipient or subject** to enter one plain
+email address and a single-line subject. Both fields are optional. Each
+generated draft starts with blank fields. Switching drafts restores that
+draft’s edits and addressing fields. Clearing drafts or reloading removes
+them from Letterwell. The fields stay out of generation requests.
+
+**Open in Mail** passes the visible draft, recipient and subject to your
+configured mail handler through a [mailto link](https://www.rfc-editor.org/rfc/rfc6068).
+Review the message in your mail app before sending. Letterwell cannot tell
+whether the app opened or the message was sent. Your mail app may save a draft
+according to its own settings.
+
+If nothing opens, use **Copy email**. Letterwell also offers copying when
+the encoded link exceeds 1,800 characters, a conservative compatibility limit.
+Copying preserves the full body. Add multiple recipients, display names or
+internationalized addresses in the mail app.
+
+Drafts generated with an original email show **Copy reply**. Paste the text
+into the existing thread in your mailbox. Changing the notes or original
+email later leaves the selected draft’s actions unchanged.
 
 ## API
 
@@ -665,7 +690,7 @@ The browser test server uses a **fake provider and fake key** and never reads
 `.env`. Python tests also isolate configuration and fake the external HTTP
 boundary. Browser tests cover desktop/mobile layouts, generation through the
 app, all tones, Spanish output requests, clipboard import and removal,
-copying edited text, safe text display,
+draft-specific mail links, copying edited text, safe text display,
 errors, and repeated shortcuts. Python tests cover contracts, key configuration,
 provider failures/deadlines, passwords, request sizes, limits, and concurrency.
 
