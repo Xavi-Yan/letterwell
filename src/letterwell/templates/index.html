@@ -113,25 +113,87 @@
                   >
                 </div>
               </fieldset>
-              <details class="context">
-                <summary>
-                  <span data-i18n="reply">Replying to something?</span
-                  ><span class="optional" data-i18n="optional">OPTIONAL</span>
-                </summary>
-                <label for="context" data-i18n="original">Original email</label>
-                <p class="hint" data-i18n="contextHelp">
-                  Add the email you’re replying to for a more thoughtful
-                  response.
-                </p>
-                <textarea
-                  id="context"
-                  name="context"
-                  rows="4"
-                  maxlength="10000"
-                  data-placeholder="contextPlaceholder"
-                  placeholder="Paste the original email here…"
-                ></textarea>
-              </details>
+              <div class="reply-context">
+                <button
+                  type="button"
+                  id="paste-context"
+                  class="context-action"
+                  disabled
+                >
+                  <svg
+                    aria-hidden="true"
+                    width="15"
+                    height="15"
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                  >
+                    <rect x="7" y="2" width="6" height="4" rx="1" />
+                    <path
+                      d="M7 4H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2M7 10h6m-6 4h4"
+                    />
+                  </svg>
+                  <span data-i18n="pasteEmail">Paste email</span>
+                </button>
+                <button
+                  type="button"
+                  class="context-action"
+                  id="remove-context"
+                  data-i18n="removeContext"
+                  hidden
+                >
+                  Remove
+                </button>
+                <details class="context">
+                  <summary>
+                    <span class="context-info">
+                      <span id="context-title" data-i18n="reply"
+                        >Replying to something?</span
+                      >
+                      <span id="context-count"></span>
+                    </span>
+                    <span class="context-toggle">
+                      <span data-i18n="reviewContext">Review</span>
+                      <span data-i18n="hideContext">Hide</span>
+                    </span>
+                  </summary>
+                  <label for="context" data-i18n="original"
+                    >Original email</label
+                  >
+                  <p id="context-help" class="hint" data-i18n="contextHelp">
+                    Paste or type the message you’re replying to.
+                  </p>
+                  <textarea
+                    id="context"
+                    name="context"
+                    rows="4"
+                    maxlength="10000"
+                    aria-describedby="context-help context-count context-message"
+                    data-placeholder="contextPlaceholder"
+                    placeholder="Paste the original email here…"
+                  ></textarea>
+                  <button
+                    id="replace-context"
+                    type="button"
+                    data-i18n="replaceContext"
+                    hidden
+                  >
+                    Replace from clipboard
+                  </button>
+                </details>
+                <div id="context-pending" hidden>
+                  <span data-i18n="readingContext">Reading clipboard…</span>
+                  <button
+                    type="button"
+                    id="cancel-context"
+                    data-i18n="cancelContext"
+                  >
+                    Cancel paste
+                  </button>
+                </div>
+                <p id="context-message" role="alert" hidden></p>
+              </div>
               <div id="password-field" class="password-field" hidden>
                 <label for="access-token" data-i18n="password"
                   >Access password</label
@@ -246,8 +308,8 @@
         <p class="privacy">
           <span aria-hidden="true">◇</span
           ><span data-i18n="privacy"
-            >Your notes are sent to Anthropic to write your email. Letterwell
-            does not save them.</span
+            >When you generate a draft, your notes and any included original
+            email go to Anthropic. Letterwell does not save them.</span
           >
         </p>
         <noscript

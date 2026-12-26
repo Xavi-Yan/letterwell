@@ -39,7 +39,7 @@ are billed to the host's Anthropic account.
 - Professional, warm, concise, formal, casual, and persuasive tones.
 - English/Spanish interface and output; automatic initial language selection and
   an explicit language switcher.
-- Optional original-email context; editable output; one-click copying;
+- Optional original email with clipboard import and manual entry, editable output, one-click copying,
   Cmd/Ctrl+Enter; responsive desktop and mobile layouts.
 - Draft history with separate edits and review warnings for each version.
 - A bilingual review panel flags details missing from or added to a generated draft.
@@ -52,7 +52,7 @@ are billed to the host's Anthropic account.
 ```text
 Browser ── HTTPS ── Caddy ── private HTTP ── FastAPI ── HTTPS ── Anthropic
                                             │
-                                 HTML + CSS + small JavaScript module
+                                 HTML + CSS + JavaScript modules
 ```
 
 ```text
@@ -412,11 +412,30 @@ request is interrupted, the provider may still finish and bill its work; retry
 only when you want another generation. Use your provider's spending controls for
 an account-wide budget. Rate limiting alone is not an account-wide spending cap.
 
-Only the chosen interface language preference is saved in browser local storage.
-Notes, reply context, generated email, and the shared password remain in page
-memory. Letterwell does not persist them or log request bodies; they are sent to
-Anthropic for processing and subject to that provider's data policies. Custom
-proxies/observability systems should be configured accordingly.
+Only the interface language preference is saved in browser local storage.
+Letterwell keeps notes, reply context, drafts and the access password in page
+memory and does not log request bodies. Generating a draft sends the notes
+and any included original email to Anthropic for processing under its data
+policies. The access password goes only to the Letterwell server. Configure
+custom proxies and observability systems accordingly.
+
+### Including an original email
+
+Copy the message you want to answer, then choose **Paste email**. Letterwell
+reads plain text only when you ask. Review or edit the message before
+generating. If the browser blocks clipboard access, type or paste directly
+into **Original email**. You can also open **Replying to something?** for
+manual entry without requesting clipboard access.
+
+**Original email included** and the character count stay visible when you
+collapse the field. Choose **Review** to reopen it or **Remove** to exclude
+it from the next request. Replacing an existing email from the clipboard
+requires confirmation. Removal keeps your notes and draft history intact.
+
+While the browser is reading, generation waits. Choose **Cancel paste** or
+edit the original email to ignore a late clipboard result. If a paste would
+exceed the displayed limit, shorten the text and try again. Letterwell keeps
+the existing message instead of inserting a partial email.
 
 ## API
 
@@ -645,7 +664,8 @@ npm run format:check
 The browser test server uses a **fake provider and fake key** and never reads
 `.env`. Python tests also isolate configuration and fake the external HTTP
 boundary. Browser tests cover desktop/mobile layouts, generation through the
-app, all tones, Spanish output requests, copying edited text, safe text display,
+app, all tones, Spanish output requests, clipboard import and removal,
+copying edited text, safe text display,
 errors, and repeated shortcuts. Python tests cover contracts, key configuration,
 provider failures/deadlines, passwords, request sizes, limits, and concurrency.
 

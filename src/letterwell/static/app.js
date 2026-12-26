@@ -1,3 +1,5 @@
+import { setupReplyContext } from "./reply-context.js";
+
 const messages = {
   "en-US": {
     language: "Language",
@@ -19,10 +21,24 @@ const messages = {
     casual: "Casual",
     persuasive: "Persuasive",
     reply: "Replying to something?",
-    optional: "OPTIONAL",
+    pasteEmail: "Paste email",
+    contextIncluded: "Original email included",
+    removeContext: "Remove",
+    reviewContext: "Review",
+    hideContext: "Hide",
+    replaceContext: "Replace from clipboard",
+    confirmReplace:
+      "Replace the original email with the text on your clipboard?",
+    readingContext: "Reading clipboard…",
+    cancelContext: "Cancel paste",
+    contextUnavailable:
+      "Can’t read the clipboard. Paste the email manually or type it in.",
+    contextEmpty:
+      "No text found on the clipboard. Copy the email text or paste it manually.",
+    contextLong: (limit) =>
+      `The email is too long. Paste up to ${limit} characters. Nothing was changed.`,
     original: "Original email",
-    contextHelp:
-      "Add the email you’re replying to for a more thoughtful response.",
+    contextHelp: "Paste or type the message you’re replying to.",
     contextPlaceholder: "Paste the original email here…",
     password: "Access password",
     passwordHelp:
@@ -65,7 +81,7 @@ const messages = {
     copied: "Copied!",
     complete: "Your draft is ready. Review and edit before sending.",
     privacy:
-      "Your notes are sent to Anthropic to write your email. Letterwell does not save them.",
+      "When you generate a draft, your notes and any included original email go to Anthropic. Letterwell does not save them.",
     footer: "Thoughtfully written. Simply sent by you.",
     required: "Add a few notes first.",
     configError:
@@ -120,10 +136,24 @@ const messages = {
     casual: "Informal",
     persuasive: "Persuasivo",
     reply: "¿Estás respondiendo a un correo?",
-    optional: "OPCIONAL",
+    pasteEmail: "Pegar correo",
+    contextIncluded: "Correo original incluido",
+    removeContext: "Quitar",
+    reviewContext: "Revisar",
+    hideContext: "Ocultar",
+    replaceContext: "Reemplazar desde el portapapeles",
+    confirmReplace:
+      "¿Reemplazar el correo original con el texto del portapapeles?",
+    readingContext: "Leyendo el portapapeles…",
+    cancelContext: "Cancelar pegado",
+    contextUnavailable:
+      "No se pudo leer el portapapeles. Pega el correo manualmente o escríbelo.",
+    contextEmpty:
+      "No hay texto en el portapapeles. Copia el texto del correo o pega el mensaje manualmente.",
+    contextLong: (limit) =>
+      `El correo es demasiado largo. Pega hasta ${limit} caracteres. No se ha cambiado nada.`,
     original: "Correo original",
-    contextHelp:
-      "Añade el correo al que respondes para obtener una respuesta más adecuada.",
+    contextHelp: "Pega o escribe el mensaje al que respondes.",
     contextPlaceholder: "Pega el correo original aquí…",
     password: "Contraseña de acceso",
     passwordHelp:
@@ -167,7 +197,7 @@ const messages = {
     copied: "¡Copiado!",
     complete: "Tu borrador está listo. Revísalo antes de enviarlo.",
     privacy:
-      "Tus notas se envían a Anthropic para redactar el correo. Letterwell no las guarda.",
+      "Al generar un borrador, tus notas y el correo original incluido se envían a Anthropic. Letterwell no los guarda.",
     footer: "Escrito con cuidado. Enviado por ti.",
     required: "Añade algunas notas primero.",
     configError: "No se pudo cargar la configuración. Recarga esta página.",
@@ -233,6 +263,12 @@ let editorRevision = 0;
 
 const t = (key) => messages[locale][key] || messages["en-US"][key];
 
+const replyContext = setupReplyContext(t, updateGenerateButton);
+
+function updateGenerateButton() {
+  $("generate").disabled = busy || !config || replyContext.pending;
+}
+
 function translate() {
   document.documentElement.lang = locale === "es-ES" ? "es" : "en";
   $("locale").value = locale;
@@ -247,6 +283,7 @@ function translate() {
   thoughts.setCustomValidity("");
   $("previous-draft").setAttribute("aria-label", t("previousDraft"));
   $("next-draft").setAttribute("aria-label", t("nextDraft"));
+  replyContext.render();
   renderHistory();
   renderReview();
 }
@@ -257,7 +294,7 @@ function error(message) {
 function setBusy(value) {
   busy = value;
   $("clear-drafts").disabled = busy;
-  $("generate").disabled = value || !config;
+  updateGenerateButton();
   $("generate-label").textContent = t(value ? "writing" : "write");
   document.querySelector(".result").setAttribute("aria-busy", String(value));
   $("status").textContent = value ? t("writing") : "";
@@ -367,12 +404,12 @@ output.addEventListener("input", () => {
 form.addEventListener("keydown", (event) => {
   if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
     event.preventDefault();
-    if (!busy && config) form.requestSubmit();
+    if (!$("generate").disabled) form.requestSubmit();
   }
 });
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (busy || !config) return;
+  if ($("generate").disabled) return;
   if (!thoughts.value.trim()) {
     thoughts.setCustomValidity(t("required"));
     thoughts.reportValidity();
@@ -455,7 +492,8 @@ try {
   config = await response.json();
   $("password-field").hidden = !config.requires_access_token;
   $("access-token").required = config.requires_access_token;
-  $("generate").disabled = false;
+  replyContext.setLimit(config.max_context_length);
+  updateGenerateButton();
 } catch {
   error(t("configError"));
 }

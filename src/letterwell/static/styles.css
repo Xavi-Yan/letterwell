@@ -255,26 +255,107 @@ input:focus {
   outline: 3px solid #648d73;
   outline-offset: 3px;
 }
-.context {
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
+.reply-context {
+  display: flow-root;
+  border-block: 1px solid var(--line);
   margin-bottom: 22px;
-  padding: 16px 0;
+  padding: 13px 0;
+  font-size: 12px;
+}
+.reply-context button {
+  background: transparent;
+  border: 0;
+  padding: 8px 0;
+  font-size: 12px;
+  color: var(--green);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.reply-context .context-action {
+  float: right;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  margin-left: 12px;
+}
+#paste-context {
+  background: var(--white);
+  padding: 8px 11px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  text-decoration: none;
+  font-weight: 600;
+}
+#paste-context:hover:enabled {
+  background: var(--accent);
 }
 .context summary {
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--ink);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  line-height: 1.5;
+  font-weight: 600;
 }
-.optional {
-  float: right;
-  font-size: 8px;
-  letter-spacing: 1px;
-  color: var(--muted);
-  padding-top: 3px;
+.context summary::-webkit-details-marker {
+  display: none;
+}
+.context summary::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: solid var(--green);
+  border-width: 0 1.5px 1.5px 0;
+  margin: 0 4px 0 2px;
+  transform: rotate(-45deg);
+  flex-shrink: 0;
+}
+.context[open] summary::before {
+  transform: rotate(45deg);
 }
 .context[open] summary {
-  margin-bottom: 16px;
+  margin-bottom: 14px;
+}
+.context.included summary {
+  color: var(--green);
+}
+.context-info {
+  display: grid;
+  gap: 1px;
+}
+#context-count {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.context-toggle {
+  margin-left: auto;
+  color: var(--green);
+  font-weight: 400;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.context:not([open]):not(.included) #context-count,
+.context:not(.included) .context-toggle,
+.context:not([open]) .context-toggle span:last-child,
+.context[open] .context-toggle span:first-child {
+  display: none;
+}
+#context-pending {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 8px;
+  color: var(--muted);
+}
+#context-message {
+  color: #8b3423;
+  margin: 8px 0 0;
+  line-height: 1.6;
 }
 .password-field {
   margin-bottom: 20px;
