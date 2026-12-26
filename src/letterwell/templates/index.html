@@ -169,6 +169,36 @@
               <h2 id="result-heading" data-i18n="result">Make it your own</h2>
               <span class="draft-tag" data-i18n="draft">YOUR DRAFT</span>
             </div>
+            <div id="draft-history" hidden>
+              <div class="draft-nav">
+                <button
+                  type="button"
+                  id="previous-draft"
+                  aria-label="Previous draft"
+                >
+                  ←
+                </button>
+                <span
+                  id="draft-position"
+                  aria-live="polite"
+                  aria-atomic="true"
+                ></span>
+                <button type="button" id="next-draft" aria-label="Next draft">
+                  →
+                </button>
+              </div>
+              <button type="button" id="clear-drafts" data-i18n="clearDrafts">
+                Clear drafts
+              </button>
+            </div>
+            <div id="new-draft" hidden>
+              <span data-i18n="keptDraft"
+                >New draft ready. Your edits are safe.</span
+              >
+              <button type="button" id="view-latest" data-i18n="viewLatest">
+                View new draft
+              </button>
+            </div>
             <div id="empty-state" class="empty-state">
               <span class="empty-mark" aria-hidden="true">✎</span>
               <h3 data-i18n="emptyTitle">Good words start here.</h3>
@@ -198,7 +228,7 @@
             </section>
             <div class="result-bottom">
               <p data-i18n="editHint">
-                A first draft, with room for your finishing touch.
+                Drafts and edits stay here until you clear them or reload.
               </p>
               <button
                 type="button"
