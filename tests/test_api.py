@@ -172,6 +172,47 @@ def test_provider_errors_are_safe_at_http_boundary(make_client):
     assert "sensitive" not in result.text and "secret-email" not in result.text
 
 
+@pytest.mark.parametrize(
+    ("metadata", "status", "code"),
+    [
+        ({"stop_reason": "max_tokens"}, 502, "output_truncated"),
+        ({"stop_reason": "model_context_window_exceeded"}, 502, "output_truncated"),
+        ({"stop_reason": "refusal"}, 422, "provider_refusal"),
+        ({"stop_reason": "server_timeout"}, 504, "provider_timeout"),
+        ({"stop_reason": "pause_turn"}, 502, "provider_response"),
+        ({"stop_reason": "tool_use"}, 502, "provider_response"),
+        ({"stop_reason": "stop_sequence"}, 502, "provider_response"),
+        ({"stop_reason": "schema_enforcement_failed"}, 502, "provider_response"),
+        ({"stop_reason": "unknown_private_reason"}, 502, "provider_response"),
+        ({"stop_reason": None}, 502, "provider_response"),
+        ({"stop_reason": ["end_turn"]}, 502, "provider_response"),
+        ({}, 502, "provider_response"),
+    ],
+)
+def test_incomplete_turn_never_returns_a_partial_draft_or_retries(
+    make_client, metadata, status, code
+):
+    calls = 0
+
+    def provider(request):
+        nonlocal calls
+        calls += 1
+        return httpx.Response(
+            200,
+            json={
+                "content": [{"type": "text", "text": "Private fragment: send $200 to"}],
+                **metadata,
+            },
+        )
+
+    result = make_client(provider).post("/api/generate", json={"thoughts": "Private notes $100"})
+    assert result.status_code == status
+    assert set(result.json()) == {"error", "code"}
+    assert result.json()["code"] == code
+    assert "private" not in result.text.lower()
+    assert calls == 1
+
+
 async def test_concurrency_limit_rejects_excess_calls_and_releases_slot():
     started = asyncio.Event()
     release = asyncio.Event()

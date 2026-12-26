@@ -18,6 +18,30 @@ class ProviderError(Exception):
         self.code = code
 
 
+def _require_completed_turn(reason: object) -> None:
+    # Letterwell makes one request without tools or custom stop sequences.
+    # Nonempty text alone can be a fragment of an unfinished turn.
+    if reason == "end_turn":
+        return
+    if reason in ("max_tokens", "model_context_window_exceeded"):
+        raise ProviderError(
+            "The draft was cut short. Shorten your notes or original email and try again.",
+            502,
+            "output_truncated",
+        )
+    if reason == "refusal":
+        raise ProviderError(
+            "The writing service declined this request. Please revise your notes.",
+            422,
+            "provider_refusal",
+        )
+    if reason == "server_timeout":
+        raise ProviderError(
+            "The writing service timed out. Please try again.", 504, "provider_timeout"
+        )
+    raise ValueError("Missing or unsupported stop reason")
+
+
 async def generate(client: httpx.AsyncClient, settings: Settings, prompt: str) -> str:
     try:
         # HTTPX's read timeout alone is an inactivity timeout, not a total deadline.
@@ -76,18 +100,7 @@ async def generate(client: httpx.AsyncClient, settings: Settings, prompt: str) -
         data = response.json()
         if not isinstance(data, dict) or not isinstance(data.get("content"), list):
             raise ValueError("Missing content blocks")
-        if data.get("stop_reason") == "max_tokens":
-            raise ProviderError(
-                "The email exceeded the output limit. Shorten your notes and try again.",
-                502,
-                "output_truncated",
-            )
-        if data.get("stop_reason") == "refusal":
-            raise ProviderError(
-                "The writing service declined this request. Please revise your notes.",
-                422,
-                "provider_refusal",
-            )
+        _require_completed_turn(data.get("stop_reason"))
         pieces = []
         for block in data["content"]:
             if not isinstance(block, dict):
