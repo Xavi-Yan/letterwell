@@ -194,3 +194,138 @@ test("distinguishes new values and missing values and wraps long URLs", async ({
   ).toBe(true);
   await expect(page.locator("#copy")).toBeEnabled();
 });
+
+test.describe("draft history", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.locator("#thoughts").fill("Thank Sam for meeting");
+    await page.locator("#generate").click();
+    await expect(page.locator("#output")).toHaveValue(/Hello Sam/);
+  });
+
+  test("late response leaves edits and cursor alone and offers the new draft", async ({
+    page,
+  }) => {
+    const output = page.locator("#output");
+    await output.fill("My first edit");
+    const pending = new Promise((resolve) =>
+      page.route("**/api/generate", resolve),
+    );
+    await page.locator("#generate").click();
+    const route = await pending;
+    await output.fill("Keep this change too.");
+    await output.press("ArrowLeft");
+    const cursor = await output.evaluate((el) => el.selectionStart);
+    await route.fulfill({ json: { text: "Another option" } });
+    await expect(page.locator("#generate")).toBeEnabled();
+    await expect(output).toHaveValue("Keep this change too.");
+    await expect(output).toBeFocused();
+    expect(await output.evaluate((el) => el.selectionStart)).toBe(cursor);
+    expect(route.request().postDataJSON()).toEqual({
+      thoughts: "Thank Sam for meeting",
+      tone: "professional",
+      context: "",
+      locale: "en-US",
+    });
+    await page.getByRole("button", { name: "View new draft" }).click();
+    await expect(output).toHaveValue("Another option");
+    await expect(
+      page.getByRole("button", { name: "View new draft" }),
+    ).toBeHidden();
+    await page.getByRole("button", { name: "Previous draft" }).click();
+    await expect(output).toHaveValue("Keep this change too.");
+    await expect(
+      page.getByRole("button", { name: "View new draft" }),
+    ).toBeHidden();
+  });
+
+  test("keeps edits and fact warnings with their own versions across language switches", async ({
+    page,
+  }) => {
+    const output = page.locator("#output");
+    await output.fill("My version");
+    await page.locator("#thoughts").fill("Discuss $250");
+    await page.locator("#generate").click();
+    await expect(page.locator("#review")).toContainText("$250");
+    await page.getByRole("button", { name: "Previous draft" }).click();
+    await expect(output).toHaveValue("My version");
+    await expect(
+      page.getByRole("button", { name: "View new draft" }),
+    ).toBeHidden();
+    await expect(page.locator("#review")).toBeHidden();
+    await expect(
+      page.getByRole("button", { name: "Previous draft" }),
+    ).toBeDisabled();
+    await page.locator("#locale").selectOption("es-ES");
+    await expect(page.getByText("Borrador 1 de 2")).toBeVisible();
+    await page.getByRole("button", { name: "Borrador siguiente" }).click();
+    await expect(page.locator("#review")).toContainText("$250");
+    await output.fill("");
+    await page.getByRole("button", { name: "Borrador anterior" }).click();
+    await page.getByRole("button", { name: "Borrador siguiente" }).click();
+    await expect(output).toBeVisible();
+    await expect(output).toHaveValue("");
+    await expect(page.locator("#copy")).toBeDisabled();
+    await expect(page.locator("#review")).toBeHidden();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  });
+
+  test("a failed regeneration adds no version and clear requires confirmation", async ({
+    page,
+  }) => {
+    await page.locator("#output").fill("Private edit");
+    await page.route("**/api/generate", (route) =>
+      route.fulfill({ status: 503, json: { code: "server_busy" } }),
+    );
+    await page.locator("#generate").click();
+    await expect(page.getByRole("alert")).toContainText("busy");
+    await expect(page.locator("#output")).toHaveValue("Private edit");
+    await expect(page.getByText("Draft 1 of 1")).toBeVisible();
+    const clear = page.getByRole("button", { name: "Clear drafts" });
+    page.once("dialog", (d) => d.dismiss());
+    await clear.click();
+    await expect(page.locator("#output")).toHaveValue("Private edit");
+    page.once("dialog", (d) => d.accept());
+    await clear.click();
+    await expect(page.locator("#empty-state")).toBeVisible();
+    await expect(page.locator("#output")).toHaveValue("");
+    await expect(page.locator("#copy")).toBeDisabled();
+    await expect(page.locator("#thoughts")).toHaveValue(
+      "Thank Sam for meeting",
+    );
+    await page.unroute("**/api/generate");
+    await page.locator("#generate").click();
+    await expect(page.getByText("Draft 1 of 1")).toBeVisible();
+  });
+
+  test("navigation while waiting keeps the selected version and reload drops all drafts", async ({
+    page,
+  }) => {
+    await page.locator("#output").fill("Original edit");
+    await page.locator("#generate").click();
+    await expect(page.getByText("Draft 2 of 2")).toBeVisible();
+    const pending = new Promise((resolve) =>
+      page.route("**/api/generate", resolve),
+    );
+    await page.locator("#generate").click();
+    const route = await pending;
+    await expect(
+      page.getByRole("button", { name: "Clear drafts" }),
+    ).toBeDisabled();
+    await page.getByRole("button", { name: "Previous draft" }).click();
+    await route.fulfill({ json: { text: "Third option" } });
+    await expect(page.getByText("Draft 1 of 3")).toBeVisible();
+    await expect(page.locator("#output")).toHaveValue("Original edit");
+    await page.getByRole("button", { name: "View new draft" }).click();
+    await expect(page.locator("#output")).toHaveValue("Third option");
+    await page.reload();
+    await expect(page.locator("#empty-state")).toBeVisible();
+    await expect(page.locator("#output")).toHaveValue("");
+    await expect(
+      page.getByRole("button", { name: "Previous draft" }),
+    ).toBeHidden();
+  });
+});

@@ -41,6 +41,7 @@ are billed to the host's Anthropic account.
   an explicit language switcher.
 - Optional original-email context; editable output; one-click copying;
   Cmd/Ctrl+Enter; responsive desktop and mobile layouts.
+- Draft history with separate edits and review warnings for each version.
 - A bilingual review panel flags details missing from or added to a generated draft.
 - Server-side prompts and validation, optional shared access password, per-client
   rate limits, request byte limits, concurrent-call limits, and provider timeouts.
@@ -450,6 +451,22 @@ Legacy clients can still submit `{"prompt":"Write a thank-you email"}` to the
 same endpoint. `prompt` must appear by itself; do not mix it with structured
 fields. This compatibility path still enforces access, body, and rate limits.
 The old `/` API information page is now the application interface.
+
+### Keeping drafts while you write
+
+Each successful generation adds a draft. Use the arrows above the editor
+to revisit earlier versions, including your edits. New requests use your
+current notes, tone, reply context and language. They do not send your edits
+or change the input fields when you switch drafts.
+
+If you type in the draft or switch versions while waiting, the editor stays
+where you left it. Choose **View new draft** to open the result. A failed
+request leaves the history untouched. Each draft keeps the warnings from
+its own generation.
+
+History lives in page memory only. **Clear drafts** asks for confirmation,
+then removes all drafts and edits while keeping the input fields. Reloading
+the page also discards the history.
 
 ### Checking draft details
 

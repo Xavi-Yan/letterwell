@@ -48,11 +48,19 @@ const messages = {
       "Your draft is ready. Review the flagged details before sending.",
     result: "Make it your own",
     draft: "YOUR DRAFT",
+    draftPosition: (position, total) => `Draft ${position} of ${total}`,
+    previousDraft: "Previous draft",
+    nextDraft: "Next draft",
+    clearDrafts: "Clear drafts",
+    confirmClear:
+      "Clear all drafts and edits from this page? Your notes will stay.",
+    keptDraft: "New draft ready. Your edits are safe.",
+    viewLatest: "View new draft",
     emptyTitle: "Good words start here.",
     emptyHelp:
       "Add your notes and choose a tone.\nWe’ll take care of the first draft.",
     yourEmail: "Your email",
-    editHint: "A first draft, with room for your finishing touch.",
+    editHint: "Drafts and edits stay here until you clear them or reload.",
     copy: "Copy email",
     copied: "Copied!",
     complete: "Your draft is ready. Review and edit before sending.",
@@ -141,11 +149,20 @@ const messages = {
       "Tu borrador está listo. Revisa los datos señalados antes de enviarlo.",
     result: "Dale tu toque personal",
     draft: "TU BORRADOR",
+    draftPosition: (position, total) => `Borrador ${position} de ${total}`,
+    previousDraft: "Borrador anterior",
+    nextDraft: "Borrador siguiente",
+    clearDrafts: "Borrar borradores",
+    confirmClear:
+      "¿Borrar todos los borradores y cambios de esta página? Se conservarán tus notas.",
+    keptDraft: "Nuevo borrador listo. Conservamos tus cambios.",
+    viewLatest: "Ver nuevo borrador",
     emptyTitle: "Las buenas palabras empiezan aquí.",
     emptyHelp:
       "Añade tus notas y elige un tono.\nNos ocupamos del primer borrador.",
     yourEmail: "Tu correo",
-    editHint: "Un primer borrador, listo para tus últimos retoques.",
+    editHint:
+      "Los borradores y cambios se conservan hasta que los borres o recargues la página.",
     copy: "Copiar correo",
     copied: "¡Copiado!",
     complete: "Tu borrador está listo. Revísalo antes de enviarlo.",
@@ -209,8 +226,10 @@ try {
 let busy = false;
 let config = null;
 let copyTimer;
-let generatedText = null;
-let warnings = [];
+// Drafts live only on this page. Edits never become generation inputs.
+const drafts = [];
+let current = -1;
+let editorRevision = 0;
 
 const t = (key) => messages[locale][key] || messages["en-US"][key];
 
@@ -226,6 +245,9 @@ function translate() {
   });
   $("generate-label").textContent = t(busy ? "writing" : "write");
   thoughts.setCustomValidity("");
+  $("previous-draft").setAttribute("aria-label", t("previousDraft"));
+  $("next-draft").setAttribute("aria-label", t("nextDraft"));
+  renderHistory();
   renderReview();
 }
 function error(message) {
@@ -234,13 +256,16 @@ function error(message) {
 }
 function setBusy(value) {
   busy = value;
+  $("clear-drafts").disabled = busy;
   $("generate").disabled = value || !config;
   $("generate-label").textContent = t(value ? "writing" : "write");
   document.querySelector(".result").setAttribute("aria-busy", String(value));
   $("status").textContent = value ? t("writing") : "";
 }
 function renderReview() {
-  const edited = generatedText !== null && output.value !== generatedText;
+  const draft = drafts[current];
+  const warnings = draft?.warnings ?? [];
+  const edited = draft && draft.text !== draft.original;
   const panel = $("review");
   const items = $("review-items");
   items.replaceChildren();
@@ -264,19 +289,57 @@ function renderReview() {
       items.append(group);
     }
   }
-  if (busy) $("status").textContent = t("writing");
-  else if (generatedText === null) $("status").textContent = "";
-  else if (edited) $("status").textContent = t("edited");
-  else
-    $("status").textContent = t(warnings.length ? "reviewReady" : "complete");
+  renderStatus();
 }
 
-function updateOutput() {
-  const hasText = output.value.length > 0;
-  output.hidden = !hasText;
-  $("empty-state").hidden = hasText;
-  $("copy").disabled = !output.value.trim();
+function renderStatus() {
+  const draft = drafts[current];
+  if (busy) $("status").textContent = t("writing");
+  else if (!draft) $("status").textContent = "";
+  else if (draft.text !== draft.original) $("status").textContent = t("edited");
+  else
+    $("status").textContent = t(
+      draft.warnings.length ? "reviewReady" : "complete",
+    );
 }
+
+function renderHistory() {
+  $("draft-history").hidden = !drafts.length;
+  $("draft-position").textContent = drafts.length
+    ? t("draftPosition")(current + 1, drafts.length)
+    : "";
+  $("previous-draft").disabled = current <= 0;
+  $("next-draft").disabled = current >= drafts.length - 1;
+  if (current === drafts.length - 1) $("new-draft").hidden = true;
+}
+
+function selectDraft(index) {
+  current = index;
+  editorRevision++;
+  const draft = drafts[current];
+  output.value = draft?.text ?? "";
+  // A draft emptied by hand must remain editable when reopened.
+  output.hidden = !draft;
+  $("empty-state").hidden = Boolean(draft);
+  clearTimeout(copyTimer);
+  $("copy").textContent = t("copy");
+  $("copy").disabled = !output.value.trim();
+  renderHistory();
+  renderReview();
+}
+
+$("previous-draft").addEventListener("click", () => selectDraft(current - 1));
+$("next-draft").addEventListener("click", () => selectDraft(current + 1));
+$("view-latest").addEventListener("click", () =>
+  selectDraft(drafts.length - 1),
+);
+$("clear-drafts").addEventListener("click", () => {
+  if (busy || !confirm(t("confirmClear"))) return;
+  drafts.length = 0;
+  selectDraft(-1);
+  error("");
+  thoughts.focus();
+});
 
 $("locale").addEventListener("change", (event) => {
   locale = event.target.value;
@@ -295,6 +358,8 @@ thoughts.addEventListener("input", () => {
     `${thoughts.value.length.toLocaleString(locale)} / ${Number(5000).toLocaleString(locale)}`;
 });
 output.addEventListener("input", () => {
+  drafts[current].text = output.value;
+  editorRevision++;
   renderReview();
   $("copy").disabled = !output.value.trim();
   $("copy").textContent = t("copy");
@@ -316,6 +381,7 @@ form.addEventListener("submit", async (event) => {
   error("");
   clearTimeout(copyTimer);
   $("copy").textContent = t("copy");
+  const submittedRevision = editorRevision;
   setBusy(true);
   const controller = new AbortController();
   const timer = setTimeout(
@@ -346,17 +412,23 @@ form.addEventListener("submit", async (event) => {
       error(t("unexpected"));
       return;
     }
-    output.value = data.text;
-    generatedText = output.value;
-    warnings = data.warnings ?? [];
-    updateOutput();
+    // Match textarea newline normalization before comparing for manual edits.
+    const text = data.text.replace(/\r\n?/g, "\n");
+    drafts.push({ text, original: text, warnings: data.warnings ?? [] });
+    if (editorRevision === submittedRevision) {
+      selectDraft(drafts.length - 1);
+    } else {
+      // Reassigning output.value here would also move the writer's cursor.
+      $("new-draft").hidden = false;
+      renderHistory();
+    }
   } catch (err) {
     error(t(err.name === "AbortError" ? "provider_timeout" : "networkError"));
   } finally {
     clearTimeout(timer);
     setBusy(false);
     if (!$("error").hidden) $("status").textContent = "";
-    else renderReview();
+    else renderStatus();
   }
 });
 $("copy").addEventListener("click", async () => {
