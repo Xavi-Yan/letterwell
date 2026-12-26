@@ -93,7 +93,7 @@ const messages = {
     provider_refusal:
       "The writing service declined this request. Please revise your notes.",
     output_truncated:
-      "The email exceeded the output limit. Shorten your notes and try again.",
+      "The draft was cut short. Shorten your notes or original email and try again.",
     not_configured: "The host must configure ANTHROPIC_API_KEY on the server.",
     server_busy: "All writing slots are busy. Please try again shortly.",
     invalid_input: "Check your notes, tone, language, and input lengths.",
@@ -197,7 +197,7 @@ const messages = {
     provider_refusal:
       "El servicio no pudo aceptar la solicitud. Revisa tus notas.",
     output_truncated:
-      "El correo superó el límite de salida. Acorta las notas e inténtalo de nuevo.",
+      "El borrador quedó incompleto. Acorta las notas o el correo original y vuelve a intentarlo.",
     not_configured:
       "El administrador debe configurar ANTHROPIC_API_KEY en el servidor.",
     server_busy: "El servicio está ocupado. Inténtalo en unos instantes.",

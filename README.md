@@ -452,6 +452,19 @@ same endpoint. `prompt` must appear by itself; do not mix it with structured
 fields. This compatibility path still enforces access, body, and rate limits.
 The old `/` API information page is now the application interface.
 
+### Incomplete responses
+
+Letterwell accepts nonempty text only when Anthropic reports
+[`end_turn`](https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons).
+It discards partial text without adding a draft or retrying the paid request.
+
+| Provider stop reason | HTTP status | Error code |
+| --- | --- | --- |
+| `max_tokens` or `model_context_window_exceeded` | 502 | `output_truncated` |
+| `refusal` | 422 | `provider_refusal` |
+| `server_timeout` | 504 | `provider_timeout` |
+| Missing, malformed or unsupported reason (including `pause_turn` and `tool_use`) | 502 | `provider_response` |
+
 ### Keeping drafts while you write
 
 Each successful generation adds a draft. Use the arrows above the editor
@@ -595,7 +608,7 @@ Do not add `--volumes` during routine shutdown; that removes certificate storage
 | Every user shares one limit | Review your proxy trust settings and ensure only the trusted proxy reaches the app. |
 | 503 busy | Calls in progress reached `MAX_CONCURRENT_REQUESTS`; retry later or tune capacity to the provider's limits. |
 | Timeouts / 502 | Verify outbound DNS/TLS access to `api.anthropic.com:443`; inspect status-only app logs and provider status. |
-| Truncated output | Shorten notes/context or increase `MAX_OUTPUT_TOKENS` within your budget. |
+| Truncated output | Shorten the notes or original email. If the output token limit was reached, consider increasing `MAX_OUTPUT_TOKENS` within your budget. |
 | Copy does not work | Use HTTPS or localhost; grant browser clipboard access, or select and copy the output manually. |
 | HTTPS certificate fails | Verify A/AAAA records, TCP 80/443 reachability, another process on these ports, and Caddy logs. |
 | Origin rejected | Serve page and API on the same origin. Ensure the proxy forwards Host and the actual scheme as supplied configs do. |
