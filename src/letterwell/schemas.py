@@ -27,5 +27,15 @@ class GenerateRequest(BaseModel):
         return self
 
 
+FactKind = Literal["amount", "date", "time", "percent", "email", "url", "phone"]
+
+
+class FactWarning(BaseModel):
+    kind: FactKind
+    missing: list[str]
+    added: list[str]
+
+
 class GenerateResponse(BaseModel):
     text: str
+    warnings: list[FactWarning] = Field(default_factory=list)

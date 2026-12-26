@@ -140,3 +140,57 @@ test("fits the viewport and provides labels and keyboard focus", async ({
   await page.getByLabel("Your notes").focus();
   await expect(page.getByLabel("Your notes")).toBeFocused();
 });
+
+test("reviews submitted notes and clears stale warnings after edits or regeneration", async ({
+  page,
+}) => {
+  await page.locator("#thoughts").fill("Thank Sam for $2,500 by March 15");
+  await page.locator("#generate").click();
+  const review = page.getByRole("region", { name: "Check these details" });
+  await expect(review).toBeVisible();
+  await expect(review).toContainText("March 15");
+  await expect(review).toContainText("$2,500");
+  await expect(review).toContainText("Missing from draft");
+  await page.locator("#locale").selectOption("es-ES");
+  await expect(
+    page.getByRole("region", { name: "Revisa estos datos" }),
+  ).toContainText("15");
+  await page.locator("#output").fill("Gracias, Sam. $2,500.");
+  await expect(page.getByText("Revisa estos datos")).toBeHidden();
+  await expect(page.getByRole("status")).toContainText("ediciones");
+  await page.locator("#thoughts").fill("Gracias");
+  await page.locator("#generate").click();
+  await expect(page.locator("#output")).toHaveValue(/Hello Sam/);
+  await expect(page.getByText("Revisa estos datos")).toBeHidden();
+  await expect(page.getByRole("status")).not.toContainText("ediciones");
+});
+
+test("distinguishes new values and missing values and wraps long URLs", async ({
+  page,
+}) => {
+  const url = "https://example.com/" + "a".repeat(200);
+  await page.route("**/api/generate", (route) =>
+    route.fulfill({
+      json: {
+        text: "We can send $90. " + url,
+        warnings: [
+          { kind: "amount", missing: ["$80"], added: ["$90"] },
+          { kind: "url", missing: [], added: [url] },
+        ],
+      },
+    }),
+  );
+  await page.locator("#thoughts").fill("Send $80");
+  await page.locator("#generate").click();
+  const review = page.getByRole("region", { name: "Check these details" });
+  await expect(review).toContainText("Missing from draft");
+  await expect(review).toContainText("New in draft");
+  for (const value of ["$80", "$90", url])
+    await expect(review).toContainText(value);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await expect(page.locator("#copy")).toBeEnabled();
+});
