@@ -1,3 +1,4 @@
+import { buildMailto, hasHeaderControl, MailtoError } from "./mailto.js";
 import { setupReplyContext } from "./reply-context.js";
 
 const messages = {
@@ -78,6 +79,21 @@ const messages = {
     yourEmail: "Your email",
     editHint: "Drafts and edits stay here until you clear them or reload.",
     copy: "Copy email",
+    copyReply: "Copy reply",
+    replyHint:
+      "Paste your reply into the original conversation to keep the thread.",
+    mailOptions: "Add recipient or subject",
+    mailTo: "To",
+    mailSubject: "Subject",
+    openMail: "Open in Mail",
+    mailHint:
+      "Your mail app receives this draft, recipient and subject for review. If it doesn’t open, copy the email.",
+    invalidRecipient:
+      "Enter one email address, such as sam@example.com, or leave To blank.",
+    invalidSubject: "Enter a single line of text for the subject.",
+    mailTooLong:
+      "This message is too long for a mail link. Copy the full email instead.",
+    mailUnavailable: "Couldn’t open a mail link. Copy the email instead.",
     copied: "Copied!",
     complete: "Your draft is ready. Review and edit before sending.",
     privacy:
@@ -194,6 +210,21 @@ const messages = {
     editHint:
       "Los borradores y cambios se conservan hasta que los borres o recargues la página.",
     copy: "Copiar correo",
+    copyReply: "Copiar respuesta",
+    replyHint:
+      "Pega tu respuesta en la conversación original para mantener el hilo.",
+    mailOptions: "Añadir destinatario o asunto",
+    mailTo: "Para",
+    mailSubject: "Asunto",
+    openMail: "Abrir en Mail",
+    mailHint:
+      "Tu aplicación de correo recibe el borrador, el destinatario y el asunto para que los revises. Si no se abre, copia el correo.",
+    invalidRecipient:
+      "Escribe una sola dirección de correo, como sam@example.com, o deja el campo Para vacío.",
+    invalidSubject: "Escribe el asunto en una sola línea.",
+    mailTooLong:
+      "El mensaje es demasiado largo para abrirlo con un enlace. Copia el correo completo.",
+    mailUnavailable: "No se pudo abrir el enlace. Copia el correo.",
     copied: "¡Copiado!",
     complete: "Tu borrador está listo. Revísalo antes de enviarlo.",
     privacy:
@@ -256,6 +287,10 @@ try {
 let busy = false;
 let config = null;
 let copyTimer;
+let mailProblem = "";
+const mailOptions = $("mail-options");
+const recipient = $("mail-to");
+const subject = $("mail-subject");
 // Drafts live only on this page. Edits never become generation inputs.
 const drafts = [];
 let current = -1;
@@ -284,6 +319,7 @@ function translate() {
   $("previous-draft").setAttribute("aria-label", t("previousDraft"));
   $("next-draft").setAttribute("aria-label", t("nextDraft"));
   replyContext.render();
+  renderHandoff();
   renderHistory();
   renderReview();
 }
@@ -350,6 +386,26 @@ function renderHistory() {
   if (current === drafts.length - 1) $("new-draft").hidden = true;
 }
 
+function resetCopyLabel() {
+  clearTimeout(copyTimer);
+  $("copy").textContent = t(drafts[current]?.isReply ? "copyReply" : "copy");
+}
+
+function renderHandoff() {
+  const draft = drafts[current];
+  const compose = draft && !draft.isReply;
+  mailOptions.hidden = $("open-mail").hidden = !compose;
+  $("open-mail").disabled = $("copy").disabled = !output.value.trim();
+  $("handoff-hint").textContent = t(
+    !draft ? "editHint" : compose ? "mailHint" : "replyHint",
+  );
+  $("mail-error").hidden = !mailProblem;
+  $("mail-error").textContent = mailProblem ? t(mailProblem) : "";
+  $("mail-preview").textContent =
+    recipient.value.trim() || subject.value.trim();
+  resetCopyLabel();
+}
+
 function selectDraft(index) {
   current = index;
   editorRevision++;
@@ -358,9 +414,11 @@ function selectDraft(index) {
   // A draft emptied by hand must remain editable when reopened.
   output.hidden = !draft;
   $("empty-state").hidden = Boolean(draft);
-  clearTimeout(copyTimer);
-  $("copy").textContent = t("copy");
-  $("copy").disabled = !output.value.trim();
+  recipient.value = draft?.to ?? "";
+  subject.value = draft?.subject ?? "";
+  mailOptions.open = Boolean(recipient.value || subject.value);
+  mailProblem = "";
+  renderHandoff();
   renderHistory();
   renderReview();
 }
@@ -385,7 +443,6 @@ $("locale").addEventListener("change", (event) => {
   } catch {
     /* Optional preference. */
   }
-  clearTimeout(copyTimer);
   translate();
   error("");
 });
@@ -398,8 +455,55 @@ output.addEventListener("input", () => {
   drafts[current].text = output.value;
   editorRevision++;
   renderReview();
-  $("copy").disabled = !output.value.trim();
-  $("copy").textContent = t("copy");
+  mailProblem = "";
+  renderHandoff();
+});
+
+for (const [field, key] of [
+  [recipient, "to"],
+  [subject, "subject"],
+]) {
+  field.addEventListener("input", () => {
+    drafts[current][key] = field.value;
+    editorRevision++;
+    mailProblem = "";
+    renderHandoff();
+  });
+  // A single-line input would otherwise silently join pasted header lines.
+  field.addEventListener("paste", (event) => {
+    if (!hasHeaderControl(event.clipboardData?.getData("text/plain") ?? ""))
+      return;
+    event.preventDefault();
+    mailProblem = key === "to" ? "invalidRecipient" : "invalidSubject";
+    renderHandoff();
+  });
+}
+
+$("open-mail").addEventListener("click", () => {
+  const draft = drafts[current];
+  if (!draft || draft.isReply || !output.value.trim()) return;
+  try {
+    const link = document.createElement("a");
+    link.href = buildMailto({
+      to: recipient.value,
+      subject: subject.value,
+      body: output.value,
+    });
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.click();
+    mailProblem = "";
+  } catch (err) {
+    mailProblem = err instanceof MailtoError ? err.message : "mailUnavailable";
+    if (
+      mailProblem === "invalidRecipient" ||
+      mailProblem === "invalidSubject"
+    ) {
+      mailOptions.open = true;
+      (mailProblem === "invalidRecipient" ? recipient : subject).focus();
+    }
+  }
+  renderHandoff();
 });
 form.addEventListener("keydown", (event) => {
   if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
@@ -416,8 +520,8 @@ form.addEventListener("submit", async (event) => {
     return;
   }
   error("");
-  clearTimeout(copyTimer);
-  $("copy").textContent = t("copy");
+  resetCopyLabel();
+  const submittedContext = $("context").value.trim();
   const submittedRevision = editorRevision;
   setBusy(true);
   const controller = new AbortController();
@@ -435,7 +539,7 @@ form.addEventListener("submit", async (event) => {
       body: JSON.stringify({
         thoughts: thoughts.value.trim(),
         tone: form.elements.tone.value,
-        context: $("context").value.trim(),
+        context: submittedContext,
         locale,
       }),
       signal: controller.signal,
@@ -451,7 +555,14 @@ form.addEventListener("submit", async (event) => {
     }
     // Match textarea newline normalization before comparing for manual edits.
     const text = data.text.replace(/\r\n?/g, "\n");
-    drafts.push({ text, original: text, warnings: data.warnings ?? [] });
+    drafts.push({
+      text,
+      original: text,
+      warnings: data.warnings ?? [],
+      isReply: Boolean(submittedContext),
+      to: "",
+      subject: "",
+    });
     if (editorRevision === submittedRevision) {
       selectDraft(drafts.length - 1);
     } else {
@@ -469,14 +580,15 @@ form.addEventListener("submit", async (event) => {
   }
 });
 $("copy").addEventListener("click", async () => {
+  const revision = editorRevision;
   try {
     await navigator.clipboard.writeText(output.value);
+    if (revision !== editorRevision) return;
     $("copy").textContent = t("copied");
     clearTimeout(copyTimer);
-    copyTimer = setTimeout(() => {
-      $("copy").textContent = t("copy");
-    }, 2000);
+    copyTimer = setTimeout(resetCopyLabel, 2000);
   } catch {
+    if (revision !== editorRevision) return;
     error(t("copyError"));
     output.focus();
     output.select();
