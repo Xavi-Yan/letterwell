@@ -14,9 +14,15 @@ from fastapi.templating import Jinja2Templates
 from letterwell import __version__
 from letterwell.config import Settings
 from letterwell.middleware import ProtectionsMiddleware
-from letterwell.prompts import build_prompt
+from letterwell.prompts import build_prompt, build_refinement_prompt
 from letterwell.provider import ProviderError, generate
-from letterwell.schemas import GenerateRequest, GenerateResponse
+from letterwell.schemas import (
+    MAX_DRAFT_LENGTH,
+    MAX_INSTRUCTION_LENGTH,
+    GenerateRequest,
+    GenerateResponse,
+    RefineRequest,
+)
 from letterwell.verification import compare_facts
 
 PACKAGE = Path(__file__).resolve().parent
@@ -89,13 +95,15 @@ def create_app(
             "requires_access_token": bool(settings.access_token.get_secret_value()),
             "max_thoughts_length": 5000,
             "max_context_length": 10000,
+            "max_draft_length": MAX_DRAFT_LENGTH,
+            "max_instruction_length": MAX_INSTRUCTION_LENGTH,
             "request_timeout_seconds": settings.request_timeout_seconds,
         }
 
     @app.post(
         "/api/generate", response_model=GenerateResponse, response_model_exclude_defaults=True
     )
-    async def generate_email(payload: GenerateRequest, request: Request):
+    async def generate_email(payload: GenerateRequest | RefineRequest, request: Request):
         if not settings.configured:
             return JSONResponse(
                 {
@@ -114,11 +122,17 @@ def create_app(
                 status_code=503,
                 headers={"Retry-After": "5"},
             )
+        if isinstance(payload, RefineRequest):
+            prompt = build_refinement_prompt(payload)
+            source, context = payload.draft, ""
+        else:
+            prompt = build_prompt(payload)
+            source, context = payload.thoughts, payload.context
         async with capacity:
-            text = await generate(request.app.state.client, settings, build_prompt(payload))
-        if payload.thoughts is None:  # Legacy prompts may contain arbitrary instructions.
+            text = await generate(request.app.state.client, settings, prompt)
+        if source is None:  # Legacy prompts may contain arbitrary instructions.
             return GenerateResponse(text=text)
-        warnings = compare_facts(payload.thoughts, payload.context, text, payload.locale)
+        warnings = compare_facts(source, context, text, payload.locale)
         return GenerateResponse(text=text, warnings=warnings)
 
     return app

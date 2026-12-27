@@ -308,3 +308,66 @@ def test_reply_context_can_support_a_detail_but_is_not_a_required_fact(make_clie
     assert result.json()["warnings"] == [{"kind": "amount", "missing": ["$90"], "added": []}]
     legacy = client.post("/api/generate", json={"prompt": "Reply yes"})
     assert legacy.json() == {"text": "Yes, 3:00 PM works. Cost: $80."}
+
+
+@pytest.mark.parametrize(
+    ("locale", "source", "result", "old", "new"),
+    [
+        ("en-US", "Budget $250", "Budget $500", "$250", "$500"),
+        ("es-ES", "Presupuesto 250 €", "Presupuesto 500 €", "250 €", "500 €"),
+    ],
+)
+def test_refine_checks_facts_and_calls_provider_once(make_client, locale, source, result, old, new):
+    calls = []
+
+    def provider(request):
+        calls.append(json.loads(request.content))
+        return httpx.Response(
+            200, json={"content": [{"type": "text", "text": result}], "stop_reason": "end_turn"}
+        )
+
+    client = make_client(provider, access_token="test-secret")
+    payload = {"action": "refine", "draft": source, "style": "warmer", "locale": locale}
+    assert client.post("/api/generate", json=payload).status_code == 401
+    headers = {"X-Access-Token": "test-secret"}
+    response = client.post("/api/generate", json=payload, headers=headers)
+    assert response.status_code == 200
+    assert response.json() == {
+        "text": result,
+        "warnings": [{"kind": "amount", "missing": [old], "added": [new]}],
+    }
+    assert len(calls) == 1
+    assert source in calls[0]["messages"][0]["content"]
+    assert "test-secret" not in str(calls)
+    config = client.get("/api/config").json()
+    assert config["max_draft_length"] == 10000
+    assert config["max_instruction_length"] == 500
+
+
+@pytest.mark.parametrize(
+    ("stop", "status", "code"),
+    [
+        ("refusal", 422, "provider_refusal"),
+        ("max_tokens", 502, "output_truncated"),
+    ],
+)
+def test_refine_reuses_provider_errors_and_rejects_mixed_requests(make_client, stop, status, code):
+    calls = []
+
+    def provider(request):
+        calls.append(request)
+        return httpx.Response(
+            200, json={"content": [{"type": "text", "text": "partial"}], "stop_reason": stop}
+        )
+
+    client = make_client(provider)
+    payload = {"action": "refine", "draft": "Private edit", "style": "grammar"}
+    for mixed in [{"prompt": "legacy"}, {"thoughts": "notes"}, {"instruction": "custom"}]:
+        response = client.post("/api/generate", json=payload | mixed)
+        assert response.status_code == 422 and response.json()["code"] == "invalid_input"
+        assert "Private edit" not in response.text
+    response = client.post("/api/generate", json=payload)
+    assert response.status_code == status
+    assert response.json()["code"] == code
+    assert "partial" not in response.text
+    assert len(calls) == 1

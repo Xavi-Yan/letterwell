@@ -44,6 +44,7 @@ are billed to the host's Anthropic account.
   Cmd/Ctrl+Enter; responsive desktop and mobile layouts.
 - Draft history with separate edits, review warnings, recipient and subject for each version.
 - Open new messages in the default mail app or copy the full edited body.
+- Refine the selected draft with five editing presets or a custom instruction.
 - A bilingual review panel flags details missing from or added to a generated draft.
 - Server-side prompts and validation, optional shared access password, per-client
   rate limits, request byte limits, concurrent-call limits, and provider timeouts.
@@ -400,7 +401,8 @@ brackets or leave example placeholder values in place.
 | `IMAGE_TAG` | `local` | Compose image tag, useful for immutable release/update workflows. |
 
 Application limits are **5,000 characters for notes**, **10,000 for original-email
-context**, and **50,000 for the legacy prompt API**. The byte limit is independent:
+context or a draft to refine**, **500 for custom instructions** and **50,000
+for the legacy prompt API**. The byte limit is independent:
 multibyte text can reach it sooner. Browser text fields may count surrogate pairs
 as two characters; the API counts Unicode code points. An instance admits at most
 four simultaneous provider calls by default; extra calls receive 503 rather
@@ -418,7 +420,8 @@ Only the interface language preference is saved in browser local storage.
 Letterwell keeps notes, reply context, drafts, recipients, subjects and the
 access password in page memory and does not log request bodies. Generating a
 draft sends the notes and any included original email to Anthropic under its data
-policies. The access password goes only to the Letterwell server. Configure
+policies. Refining sends the selected draft, including manual edits, and any
+custom instruction you apply. The password goes only to the Letterwell server. Configure
 custom proxies and observability systems accordingly.
 
 ### Including an original email
@@ -443,7 +446,8 @@ the existing message instead of inserting a partial email.
 
 For a new message, choose **Add recipient or subject** to enter one plain
 email address and a single-line subject. Both fields are optional. Each
-generated draft starts with blank fields. Switching drafts restores that
+new message starts with blank fields. A refinement inherits the selected
+draft’s recipient and subject locally. Switching drafts restores that
 draft’s edits and addressing fields. Clearing drafts or reloading removes
 them from Letterwell. The fields stay out of generation requests.
 
@@ -470,7 +474,7 @@ email later leaves the selected draft’s actions unchanged.
 | `GET` | `/health` | Liveness; does not call Anthropic |
 | `GET` | `/ready` | 200 if a non-placeholder key is configured, otherwise 503 |
 | `GET` | `/api/config` | Non-secret browser capabilities and limits |
-| `POST` | `/api/generate` | Generate an email body |
+| `POST` | `/api/generate` | Generate or refine an email body |
 
 ```bash
 curl --fail-with-body http://127.0.0.1:8000/api/generate \
@@ -496,6 +500,32 @@ same endpoint. `prompt` must appear by itself; do not mix it with structured
 fields. This compatibility path still enforces access, body, and rate limits.
 The old `/` API information page is now the application interface.
 
+### Refining an email
+
+Use **Shorter**, **Warmer** or **Fix grammar** below a draft. **More options**
+also offers **More formal**, **More natural** and a custom instruction.
+Each action requests one new version from Anthropic. You can keep editing
+while you wait. If you switch drafts, the custom instruction clears.
+
+Send the following JSON to the same `POST /api/generate` endpoint to refine a draft.
+
+```json
+{
+  "action": "refine",
+  "draft": "Thank you for the invitation. Friday at 2 PM works for me.",
+  "style": "warmer",
+  "locale": "en-US"
+}
+```
+
+Include `action`, a nonblank `draft` and one `style` from `shorter`, `warmer`,
+`formal`, `natural`, `grammar` or `custom`. Only `custom` accepts and requires
+a nonblank `instruction`. The locale defaults to `en-US` and also supports
+`es-ES`. The editor uses the original draft’s locale even if you switch
+the interface language. The server rejects extra fields and mixed requests.
+`GET /api/config` exposes `max_draft_length` and `max_instruction_length`
+in Unicode code points. The usual password, rate and request size limits apply.
+
 ### Incomplete responses
 
 Letterwell accepts nonempty text only when Anthropic reports
@@ -512,9 +542,10 @@ It discards partial text without adding a draft or retrying the paid request.
 ### Keeping drafts while you write
 
 Each successful generation adds a draft. Use the arrows above the editor
-to revisit earlier versions, including your edits. New requests use your
-current notes, tone, reply context and language. They do not send your edits
-or change the input fields when you switch drafts.
+to revisit earlier versions, including your edits. **Write my email** uses
+your notes, tone, reply context and language. Refinement uses the selected
+text and editing choice. It excludes notes, reply context, addressing fields
+and other drafts. Switching drafts makes no request.
 
 If you type in the draft or switch versions while waiting, the editor stays
 where you left it. Choose **View new draft** to open the result. A failed
@@ -554,7 +585,10 @@ in Spanish. Two-digit years are interpreted as 2000–2099.
 Review the results yourself. Formats can be ambiguous, and the checker cannot
 tell whether two amounts swapped roles or whether a promise changed. After you
 edit the draft, the panel hides because it checked only the generated text.
-Your edits stay in the browser.
+A refinement compares its result with the exact text you submitted for
+editing. **View draft** takes you back to the source version. A repeated
+mistake can escape this comparison. Expand the earlier warnings to see
+details flagged before the refinement, even if the new check found none.
 
 ## Operations, updates, and rollback
 
@@ -690,7 +724,7 @@ The browser test server uses a **fake provider and fake key** and never reads
 `.env`. Python tests also isolate configuration and fake the external HTTP
 boundary. Browser tests cover desktop/mobile layouts, generation through the
 app, all tones, Spanish output requests, clipboard import and removal,
-draft-specific mail links, copying edited text, safe text display,
+draft-specific mail links, refinement, warning history, copying edited text, safe text display,
 errors, and repeated shortcuts. Python tests cover contracts, key configuration,
 provider failures/deadlines, passwords, request sizes, limits, and concurrency.
 

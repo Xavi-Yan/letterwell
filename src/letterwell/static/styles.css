@@ -292,7 +292,7 @@ input:focus {
 #paste-context:hover:enabled {
   background: var(--accent);
 }
-:is(.context, #mail-options) summary {
+:is(.context, #mail-options, #refine-options) summary {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -300,10 +300,10 @@ input:focus {
   line-height: 1.5;
   font-weight: 600;
 }
-:is(.context, #mail-options) summary::-webkit-details-marker {
+:is(.context, #mail-options, #refine-options) summary::-webkit-details-marker {
   display: none;
 }
-:is(.context, #mail-options) summary::before {
+:is(.context, #mail-options, #refine-options) summary::before {
   content: "";
   width: 6px;
   height: 6px;
@@ -313,10 +313,10 @@ input:focus {
   transform: rotate(-45deg);
   flex-shrink: 0;
 }
-:is(.context, #mail-options)[open] summary::before {
+:is(.context, #mail-options, #refine-options)[open] summary::before {
   transform: rotate(45deg);
 }
-:is(.context, #mail-options)[open] summary {
+:is(.context, #mail-options, #refine-options)[open] summary {
   margin-bottom: 14px;
 }
 .context.included summary {
@@ -675,12 +675,13 @@ h1,
   white-space: pre-line;
 }
 
-.result:has(#review:not([hidden]), #mail-options:not([hidden])) .output {
+.result:has(#refine:not([hidden])) .output {
   min-height: 230px;
   flex-basis: 230px;
   margin-bottom: 14px;
 }
-#review {
+#review,
+#earlier-warnings {
   color: #563e1d;
   background: #fff7e6;
   border: 1px solid #ebd6aa;
@@ -695,32 +696,33 @@ h1,
   margin: 0;
   font-size: 14px;
 }
-#review p {
+#review p,
+#earlier-warnings p {
   margin: 4px 0 12px;
 }
-#review-items {
+.warning-items {
   display: grid;
   gap: 10px;
 }
-#review-items > div {
+.warning-items > div {
   border-top: 1px solid #ebd6aa;
   padding-top: 8px;
 }
-#review-items > div > div {
+.warning-items > div > div {
   display: grid;
   grid-template-columns: 1fr 1.2fr;
   gap: 12px;
   margin-top: 4px;
 }
-#review-items span {
+.warning-items span {
   color: #755931;
 }
-#review-items bdi {
+.warning-items bdi {
   color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
 @media (max-width: 480px) {
-  #review-items > div > div {
+  .warning-items > div > div {
     grid-template-columns: 1fr;
     gap: 0;
   }
@@ -764,6 +766,7 @@ h1,
   background: var(--accent);
 }
 #clear-drafts,
+#view-source,
 #view-latest {
   border: 0;
   background: transparent;
@@ -779,7 +782,97 @@ h1,
   row-gap: 0;
   line-height: 1.5;
 }
+#view-source,
 #view-latest {
   color: var(--green);
   font-weight: 600;
+}
+
+#draft-source {
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+.source-row,
+.refine-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 9px;
+}
+.source-row {
+  justify-content: space-between;
+}
+#earlier-warnings {
+  margin: 5px 0 0;
+  padding: 9px 12px;
+}
+#earlier-warnings summary {
+  font-weight: 600;
+}
+#refine {
+  border-top: 1px solid var(--line);
+  padding: 16px 0 6px;
+  font-size: 12px;
+}
+#refine h3 {
+  margin: 0 0 5px;
+  font-size: 13px;
+}
+.refine-actions button {
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  min-height: 36px;
+  color: var(--green);
+  padding: 7px 13px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.refine-actions button:hover:enabled {
+  background: var(--accent);
+  border-color: #9fb4a6;
+}
+#refine-options {
+  margin-top: 5px;
+}
+#refine-options summary {
+  color: var(--green);
+  width: fit-content;
+}
+#refine-options[open] summary {
+  margin-bottom: 6px;
+}
+#refine-options label {
+  display: block;
+  margin: 14px 0 6px;
+  font-weight: 600;
+}
+#refine-instruction {
+  padding: 8px 10px;
+  margin-bottom: 6px;
+}
+#refine-options[open] {
+  margin-bottom: 10px;
+}
+#instruction-count {
+  color: var(--muted);
+  margin-right: auto;
+  font-variant-numeric: tabular-nums;
+}
+#refine-limit,
+#refine-instruction[aria-invalid="true"] + div #instruction-count {
+  color: #8b3423;
+}
+@media (max-width: 480px) {
+  .refine-actions {
+    column-gap: 6px;
+  }
+  .refine-actions button {
+    min-height: 44px;
+    padding-inline: 7px;
+  }
+  #refine-instruction {
+    font-size: 16px;
+  }
 }

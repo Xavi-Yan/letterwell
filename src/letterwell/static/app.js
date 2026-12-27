@@ -1,4 +1,5 @@
 import { buildMailto, hasHeaderControl, MailtoError } from "./mailto.js";
+import { setupRefine } from "./refine.js";
 import { setupReplyContext } from "./reply-context.js";
 
 const messages = {
@@ -47,6 +48,26 @@ const messages = {
     write: "Write my email",
     writing: "Finding the right words…",
     shortcut: "Or press ⌘ / Ctrl + Enter",
+    refineTitle: "Refine this draft",
+    refinePrivacy:
+      "Refining sends this draft and your edits to Anthropic, along with any custom instruction you apply.",
+    shorter: "Shorter",
+    warmer: "Warmer",
+    grammar: "Fix grammar",
+    moreOptions: "More options",
+    moreFormal: "More formal",
+    natural: "More natural",
+    customEdit: "Custom instruction",
+    customExample: "e.g. Start with the main question.",
+    applyEdit: "Apply instruction",
+    refining: "Refining your draft…",
+    refineLimit: (max) =>
+      `Shorten this draft to ${max.toLocaleString("en-US")} characters or fewer to refine it.`,
+    compared: "Compared with the previous draft",
+    viewSource: (n) => `View draft ${n}`,
+    earlierWarnings: (n) => `Review earlier warnings from draft ${n}`,
+    earlierHelp:
+      "These warnings refer to that version before manual edits. Refining only checks changes to the submitted draft.",
     reviewTitle: "Check these details",
     reviewHelp:
       "These differences may be intentional. Only common formats are checked.",
@@ -123,14 +144,14 @@ const messages = {
     provider_response:
       "The writing service returned an invalid response. Please try again.",
     provider_refusal:
-      "The writing service declined this request. Please revise your notes.",
+      "The writing service declined this request. Please review the text and try again.",
     output_truncated:
-      "The draft was cut short. Shorten your notes or original email and try again.",
+      "The draft was cut short. Shorten the text and try again.",
     not_configured: "The host must configure ANTHROPIC_API_KEY on the server.",
     server_busy: "All writing slots are busy. Please try again shortly.",
-    invalid_input: "Check your notes, tone, language, and input lengths.",
-    body_too_large:
-      "The request is too large. Please shorten your notes or original email.",
+    invalid_input:
+      "Check the text, editing options, language and input lengths.",
+    body_too_large: "The request is too large. Please shorten the text.",
   },
   "es-ES": {
     language: "Idioma",
@@ -177,6 +198,26 @@ const messages = {
     write: "Escribir mi correo",
     writing: "Buscando las palabras…",
     shortcut: "O pulsa ⌘ / Ctrl + Intro",
+    refineTitle: "Mejora este borrador",
+    refinePrivacy:
+      "Al mejorar el borrador, se envían a Anthropic el texto, tus ediciones y cualquier instrucción que apliques.",
+    shorter: "Más breve",
+    warmer: "Más cercano",
+    grammar: "Corregir gramática",
+    moreOptions: "Más opciones",
+    moreFormal: "Más formal",
+    natural: "Más natural",
+    customEdit: "Instrucción personalizada",
+    customExample: "Por ejemplo, empieza con la pregunta principal.",
+    applyEdit: "Aplicar instrucción",
+    refining: "Mejorando el borrador…",
+    refineLimit: (max) =>
+      `Acorta el borrador a un máximo de ${max.toLocaleString("es-ES")} caracteres para mejorarlo.`,
+    compared: "Comparado con el borrador anterior",
+    viewSource: (n) => `Ver borrador ${n}`,
+    earlierWarnings: (n) => `Revisa los avisos del borrador ${n}`,
+    earlierHelp:
+      "Estos avisos corresponden a esa versión antes de editarla. Al mejorar el texto solo se comprueban los cambios respecto al borrador enviado.",
     reviewTitle: "Revisa estos datos",
     reviewHelp:
       "Las diferencias pueden ser intencionadas. Solo se comprueban formatos habituales.",
@@ -256,16 +297,15 @@ const messages = {
     provider_response:
       "El servicio devolvió una respuesta no válida. Inténtalo de nuevo.",
     provider_refusal:
-      "El servicio no pudo aceptar la solicitud. Revisa tus notas.",
+      "El servicio no pudo aceptar la solicitud. Revisa el texto.",
     output_truncated:
-      "El borrador quedó incompleto. Acorta las notas o el correo original y vuelve a intentarlo.",
+      "El borrador quedó incompleto. Acorta el texto y vuelve a intentarlo.",
     not_configured:
       "El administrador debe configurar ANTHROPIC_API_KEY en el servidor.",
     server_busy: "El servicio está ocupado. Inténtalo en unos instantes.",
     invalid_input:
-      "Revisa tus notas, el tono, el idioma y la longitud del texto.",
-    body_too_large:
-      "La solicitud es demasiado grande. Acorta las notas o el correo original.",
+      "Revisa el texto, las opciones, el idioma y los límites de longitud.",
+    body_too_large: "La solicitud es demasiado grande. Acorta el texto.",
   },
 };
 
@@ -284,14 +324,14 @@ try {
 } catch {
   /* Storage may be disabled; the editor still works. */
 }
-let busy = false;
+let pendingAction = null;
 let config = null;
 let copyTimer;
 let mailProblem = "";
 const mailOptions = $("mail-options");
 const recipient = $("mail-to");
 const subject = $("mail-subject");
-// Drafts live only on this page. Edits never become generation inputs.
+// Only explicit refinement submits the selected draft to the server.
 const drafts = [];
 let current = -1;
 let editorRevision = 0;
@@ -299,9 +339,11 @@ let editorRevision = 0;
 const t = (key) => messages[locale][key] || messages["en-US"][key];
 
 const replyContext = setupReplyContext(t, updateGenerateButton);
+const refine = setupRefine(t, (payload) => submitDraft(payload, current));
 
 function updateGenerateButton() {
-  $("generate").disabled = busy || !config || replyContext.pending;
+  $("generate").disabled =
+    Boolean(pendingAction) || !config || replyContext.pending;
 }
 
 function translate() {
@@ -314,66 +356,91 @@ function translate() {
   document.querySelectorAll("[data-placeholder]").forEach((element) => {
     element.placeholder = t(element.dataset.placeholder);
   });
-  $("generate-label").textContent = t(busy ? "writing" : "write");
+  $("generate-label").textContent = t(
+    pendingAction === "writing" ? "writing" : "write",
+  );
   thoughts.setCustomValidity("");
   $("previous-draft").setAttribute("aria-label", t("previousDraft"));
   $("next-draft").setAttribute("aria-label", t("nextDraft"));
   replyContext.render();
+  renderSource();
+  error("", $("refine-error"));
   renderHandoff();
   renderHistory();
   renderReview();
 }
-function error(message) {
-  $("error").textContent = message;
-  $("error").hidden = !message;
+function error(message, target = $("error")) {
+  target.textContent = message;
+  target.hidden = !message;
 }
-function setBusy(value) {
-  busy = value;
+function setPendingAction(value) {
+  pendingAction = value;
+  const busy = Boolean(value);
   $("clear-drafts").disabled = busy;
+  refine.render(drafts[current], config, busy);
   updateGenerateButton();
-  $("generate-label").textContent = t(value ? "writing" : "write");
-  document.querySelector(".result").setAttribute("aria-busy", String(value));
-  $("status").textContent = value ? t("writing") : "";
+  $("generate-label").textContent = t(
+    value === "writing" ? "writing" : "write",
+  );
+  document.querySelector(".result").setAttribute("aria-busy", String(busy));
+  $("status").textContent = value ? t(value) : "";
 }
+function renderWarnings(items, warnings) {
+  items.replaceChildren();
+  for (const warning of warnings) {
+    const group = document.createElement("div");
+    const title = document.createElement("strong");
+    title.textContent = t(warning.kind);
+    group.append(title);
+    for (const field of ["missing", "added"]) {
+      if (!warning[field].length) continue;
+      const row = document.createElement("div");
+      const label = document.createElement("span");
+      label.textContent = t(field);
+      const values = document.createElement("bdi");
+      values.textContent = warning[field].join(" · ");
+      row.append(label, values);
+      group.append(row);
+    }
+    items.append(group);
+  }
+}
+
 function renderReview() {
   const draft = drafts[current];
-  const warnings = draft?.warnings ?? [];
-  const edited = draft && draft.text !== draft.original;
-  const panel = $("review");
-  const items = $("review-items");
-  items.replaceChildren();
-  panel.hidden = edited || !warnings.length;
-  if (!panel.hidden) {
-    for (const warning of warnings) {
-      const group = document.createElement("div");
-      const title = document.createElement("strong");
-      title.textContent = t(warning.kind);
-      group.append(title);
-      for (const field of ["missing", "added"]) {
-        if (!warning[field].length) continue;
-        const row = document.createElement("div");
-        const label = document.createElement("span");
-        label.textContent = t(field);
-        const values = document.createElement("bdi");
-        values.textContent = warning[field].join(" · ");
-        row.append(label, values);
-        group.append(row);
-      }
-      items.append(group);
-    }
-  }
+  const warnings = draft && draft.text === draft.original ? draft.warnings : [];
+  $("review").hidden = !warnings.length;
+  renderWarnings($("review-items"), warnings);
+  refine.render(draft, config, Boolean(pendingAction));
   renderStatus();
 }
 
 function renderStatus() {
   const draft = drafts[current];
-  if (busy) $("status").textContent = t("writing");
+  if (pendingAction) $("status").textContent = t(pendingAction);
   else if (!draft) $("status").textContent = "";
   else if (draft.text !== draft.original) $("status").textContent = t("edited");
   else
     $("status").textContent = t(
       draft.warnings.length ? "reviewReady" : "complete",
     );
+}
+
+function renderSource() {
+  const draft = drafts[current];
+  const source = draft?.sourceIndex;
+  $("draft-source").hidden = source == null;
+  $("view-source").textContent =
+    source == null ? "" : t("viewSource")(source + 1);
+  const earlier = $("earlier-warnings");
+  const index = draft?.warningIndex;
+  earlier.hidden = index == null;
+  earlier.querySelector("summary").textContent =
+    index == null ? "" : t("earlierWarnings")(index + 1);
+  renderWarnings(
+    earlier.querySelector(".warning-items"),
+    drafts[index]?.warnings ?? [],
+  );
 }
 
 function renderHistory() {
@@ -408,6 +475,9 @@ function renderHandoff() {
 
 function selectDraft(index) {
   current = index;
+  $("earlier-warnings").open = false;
+  error("", $("refine-error"));
+  renderSource();
   editorRevision++;
   const draft = drafts[current];
   output.value = draft?.text ?? "";
@@ -423,13 +493,17 @@ function selectDraft(index) {
   renderReview();
 }
 
+$("view-source").addEventListener("click", () => {
+  selectDraft(drafts[current].sourceIndex);
+  output.focus();
+});
 $("previous-draft").addEventListener("click", () => selectDraft(current - 1));
 $("next-draft").addEventListener("click", () => selectDraft(current + 1));
 $("view-latest").addEventListener("click", () =>
   selectDraft(drafts.length - 1),
 );
 $("clear-drafts").addEventListener("click", () => {
-  if (busy || !confirm(t("confirmClear"))) return;
+  if (pendingAction || !confirm(t("confirmClear"))) return;
   drafts.length = 0;
   selectDraft(-1);
   error("");
@@ -511,7 +585,7 @@ form.addEventListener("keydown", (event) => {
     if (!$("generate").disabled) form.requestSubmit();
   }
 });
-form.addEventListener("submit", async (event) => {
+form.addEventListener("submit", (event) => {
   event.preventDefault();
   if ($("generate").disabled) return;
   if (!thoughts.value.trim()) {
@@ -519,11 +593,37 @@ form.addEventListener("submit", async (event) => {
     thoughts.reportValidity();
     return;
   }
+  submitDraft(
+    {
+      thoughts: thoughts.value.trim(),
+      tone: form.elements.tone.value,
+      context: $("context").value.trim(),
+      locale,
+    },
+    null,
+  );
+});
+
+async function submitDraft(payload, sourceIndex) {
+  if (pendingAction || !config || !$("access-token").reportValidity()) return;
+  const refining = sourceIndex !== null;
+  const target = $(refining ? "refine-error" : "error");
   error("");
+  error("", $("refine-error"));
   resetCopyLabel();
-  const submittedContext = $("context").value.trim();
   const submittedRevision = editorRevision;
-  setBusy(true);
+  // Snapshot local fields before awaiting. Later edits stay with the source.
+  const source = refining ? drafts[sourceIndex] : null;
+  const metadata = {
+    sourceIndex,
+    locale: payload.locale,
+    isReply: source?.isReply ?? Boolean(payload.context),
+    to: source?.to ?? "",
+    subject: source?.subject ?? "",
+    // A repeated error produces no new difference. Keep the nearest earlier check.
+    warningIndex: source?.warnings.length ? sourceIndex : source?.warningIndex,
+  };
+  setPendingAction(refining ? "refining" : "writing");
   const controller = new AbortController();
   const timer = setTimeout(
     () => controller.abort(),
@@ -536,21 +636,16 @@ form.addEventListener("submit", async (event) => {
         "Content-Type": "application/json",
         "X-Access-Token": $("access-token").value,
       },
-      body: JSON.stringify({
-        thoughts: thoughts.value.trim(),
-        tone: form.elements.tone.value,
-        context: submittedContext,
-        locale,
-      }),
+      body: JSON.stringify(payload),
       signal: controller.signal,
     });
     const data = await response.json().catch(() => null);
     if (!response.ok) {
-      error(t(data?.code) || data?.error || t("unexpected"));
+      error(t(data?.code) || data?.error || t("unexpected"), target);
       return;
     }
     if (typeof data?.text !== "string" || !data.text.trim()) {
-      error(t("unexpected"));
+      error(t("unexpected"), target);
       return;
     }
     // Match textarea newline normalization before comparing for manual edits.
@@ -559,9 +654,7 @@ form.addEventListener("submit", async (event) => {
       text,
       original: text,
       warnings: data.warnings ?? [],
-      isReply: Boolean(submittedContext),
-      to: "",
-      subject: "",
+      ...metadata,
     });
     if (editorRevision === submittedRevision) {
       selectDraft(drafts.length - 1);
@@ -571,14 +664,16 @@ form.addEventListener("submit", async (event) => {
       renderHistory();
     }
   } catch (err) {
-    error(t(err.name === "AbortError" ? "provider_timeout" : "networkError"));
+    error(
+      t(err.name === "AbortError" ? "provider_timeout" : "networkError"),
+      target,
+    );
   } finally {
     clearTimeout(timer);
-    setBusy(false);
-    if (!$("error").hidden) $("status").textContent = "";
-    else renderStatus();
+    setPendingAction(null);
+    if (target.hidden) renderStatus();
   }
-});
+}
 $("copy").addEventListener("click", async () => {
   const revision = editorRevision;
   try {

@@ -27,6 +27,33 @@ class GenerateRequest(BaseModel):
         return self
 
 
+MAX_DRAFT_LENGTH = 10000
+MAX_INSTRUCTION_LENGTH = 500
+RefineStyle = Literal["shorter", "warmer", "formal", "natural", "grammar", "custom"]
+
+
+class RefineRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal["refine"]
+    draft: str = Field(min_length=1, max_length=MAX_DRAFT_LENGTH)
+    style: RefineStyle
+    locale: Locale = "en-US"
+    instruction: str | None = Field(default=None, min_length=1, max_length=MAX_INSTRUCTION_LENGTH)
+
+    @model_validator(mode="after")
+    def check_content(self) -> "RefineRequest":
+        # Check whitespace without changing the text used for comparison.
+        if not self.draft.strip():
+            raise ValueError("A draft is required")
+        if self.style == "custom":
+            if not self.instruction or not self.instruction.strip():
+                raise ValueError("A custom edit needs an instruction")
+        elif "instruction" in self.model_fields_set:
+            raise ValueError("Preset edits cannot include instructions")
+        return self
+
+
 FactKind = Literal["amount", "date", "time", "percent", "email", "url", "phone"]
 
 
