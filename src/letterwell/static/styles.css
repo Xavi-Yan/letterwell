@@ -182,7 +182,8 @@ legend,
   margin: 0 0 12px;
 }
 textarea,
-input[type="password"] {
+input[type="password"],
+.mail-fields input {
   width: 100%;
   border: 1px solid var(--line);
   border-radius: 7px;
@@ -291,7 +292,7 @@ input:focus {
 #paste-context:hover:enabled {
   background: var(--accent);
 }
-.context summary {
+:is(.context, #mail-options) summary {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -299,10 +300,10 @@ input:focus {
   line-height: 1.5;
   font-weight: 600;
 }
-.context summary::-webkit-details-marker {
+:is(.context, #mail-options) summary::-webkit-details-marker {
   display: none;
 }
-.context summary::before {
+:is(.context, #mail-options) summary::before {
   content: "";
   width: 6px;
   height: 6px;
@@ -312,10 +313,10 @@ input:focus {
   transform: rotate(-45deg);
   flex-shrink: 0;
 }
-.context[open] summary::before {
+:is(.context, #mail-options)[open] summary::before {
   transform: rotate(45deg);
 }
-.context[open] summary {
+:is(.context, #mail-options)[open] summary {
   margin-bottom: 14px;
 }
 .context.included summary {
@@ -454,8 +455,52 @@ input:focus {
   padding: 4px 2px 20px;
   font-size: 14px;
 }
+#mail-options {
+  border-top: 1px solid var(--line);
+  padding-block: 7px;
+  font-size: 12px;
+  color: var(--green);
+}
+#mail-preview {
+  margin-left: auto;
+  max-width: 48%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 400;
+}
+#mail-options[open] #mail-preview {
+  display: none;
+}
+.mail-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr));
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.mail-fields label {
+  min-width: 0;
+  color: var(--ink);
+  font-weight: 600;
+}
+.mail-fields input {
+  margin-top: 6px;
+  padding: 8px 10px;
+  font-weight: 400;
+}
+.handoff-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#open-mail {
+  width: auto;
+  padding: 10px 13px;
+  font-size: 12px;
+}
 .result-bottom {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 16px;
   align-items: center;
@@ -468,7 +513,7 @@ input:focus {
   color: var(--muted);
   line-height: 1.7;
   margin: 0;
-  max-width: 200px;
+  flex: 1 1 165px;
 }
 .copy {
   white-space: nowrap;
@@ -571,9 +616,6 @@ footer {
   .lede {
     max-width: 380px;
   }
-  .result-bottom p {
-    max-width: 240px;
-  }
 }
 @media (max-width: 420px) {
   .page {
@@ -607,8 +649,15 @@ footer {
   .result-bottom {
     gap: 10px;
   }
-  .result-bottom p {
-    max-width: 160px;
+  .handoff-actions {
+    width: 100%;
+  }
+  .handoff-actions button {
+    flex: 1 auto;
+    min-height: 44px;
+  }
+  .mail-fields input {
+    font-size: 16px;
   }
   footer {
     flex-direction: column;
@@ -626,7 +675,7 @@ h1,
   white-space: pre-line;
 }
 
-.result:has(#review:not([hidden])) .output {
+.result:has(#review:not([hidden]), #mail-options:not([hidden])) .output {
   min-height: 230px;
   flex-basis: 230px;
   margin-bottom: 14px;

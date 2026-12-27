@@ -288,19 +288,49 @@
               </p>
               <div id="review-items"></div>
             </section>
+            <details id="mail-options" hidden>
+              <summary>
+                <span data-i18n="mailOptions">Add recipient or subject</span>
+                <bdi id="mail-preview"></bdi>
+              </summary>
+              <div class="mail-fields">
+                <label>
+                  <span data-i18n="mailTo">To</span>
+                  <input
+                    id="mail-to"
+                    type="text"
+                    inputmode="email"
+                    autocomplete="off"
+                    autocapitalize="none"
+                    spellcheck="false"
+                  />
+                </label>
+                <label>
+                  <span data-i18n="mailSubject">Subject</span>
+                  <input id="mail-subject" type="text" autocomplete="off" />
+                </label>
+              </div>
+            </details>
+            <p id="mail-error" class="error" role="alert" hidden></p>
             <div class="result-bottom">
-              <p data-i18n="editHint">
+              <p id="handoff-hint">
                 Drafts and edits stay here until you clear them or reload.
               </p>
-              <button
-                type="button"
-                id="copy"
-                class="copy"
-                disabled
-                data-i18n="copy"
-              >
-                Copy email
-              </button>
+              <div class="handoff-actions">
+                <button
+                  type="button"
+                  id="open-mail"
+                  class="primary"
+                  data-i18n="openMail"
+                  aria-describedby="handoff-hint"
+                  hidden
+                >
+                  Open in Mail
+                </button>
+                <button type="button" id="copy" class="copy" disabled>
+                  Copy email
+                </button>
+              </div>
             </div>
             <p id="status" class="status" role="status" aria-live="polite"></p>
           </section>

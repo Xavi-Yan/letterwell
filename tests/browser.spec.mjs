@@ -35,7 +35,7 @@ test("submits every tone, context, and Spanish language correctly", async ({
     await route.fulfill({ json: { text: "Gracias, Sam." } });
   });
   await page.getByLabel("Your notes").fill("Thank Sam");
-  await page.locator("summary").click();
+  await page.locator(".context summary").click();
   await page.getByLabel("Original email").fill("Meet on Monday");
   await page.getByLabel("Language").selectOption("es-ES");
   for (const tone of [
@@ -373,7 +373,7 @@ test.describe("reply context", () => {
     await paste(page).click();
     await expect(original(page)).toHaveValue("Hi Sam,\nFriday?");
     await expect(original(page)).toBeVisible();
-    await page.locator("summary").click();
+    await page.locator(".context summary").click();
     await expect(original(page)).toBeHidden();
     await expect(
       page.getByText("Original email included", { exact: true }),
@@ -407,7 +407,7 @@ test.describe("reply context", () => {
     test(`${scenario} clipboard opens manual entry without losing the original`, async ({
       page,
     }) => {
-      await page.locator("summary").click();
+      await page.locator(".context summary").click();
       await original(page).fill("Keep this message");
       await page.evaluate((mode) => {
         Object.defineProperty(navigator, "clipboard", {
@@ -435,7 +435,7 @@ test.describe("reply context", () => {
       await expect(page.locator("#context-message")).toContainText(/pega/i);
       await original(page).fill("Correo manual");
       await expect(page.locator("#context-message")).toBeHidden();
-      await page.locator("summary").click();
+      await page.locator(".context summary").click();
       await expect(
         page.getByText("Correo original incluido", { exact: true }),
       ).toBeVisible();
@@ -531,7 +531,7 @@ test.describe("reply context", () => {
       });
       await expect(paste(page)).toBeVisible();
       if (action === "remove") {
-        await page.locator("summary").click();
+        await page.locator(".context summary").click();
         await original(page).fill("Remove me");
         await page
           .getByRole("button", { name: "Replace from clipboard" })
@@ -545,7 +545,7 @@ test.describe("reply context", () => {
       expect(requests).toHaveLength(0);
       if (action === "edit") {
         if (!(await original(page).isVisible()))
-          await page.locator("summary").click();
+          await page.locator(".context summary").click();
         await original(page).fill("Newer edit");
       } else if (action === "cancel") {
         await page.getByRole("button", { name: "Cancel paste" }).click();
@@ -566,4 +566,280 @@ test.describe("reply context", () => {
       expect(requests.map((r) => r.context)).toEqual([expected]);
     });
   }
+});
+
+test.describe("mail handoff", () => {
+  // Capture only the outgoing link. CI must never launch a real mail client.
+  test.beforeEach(async ({ page }) => {
+    await page.evaluate(() => {
+      window.mailLinks = [];
+      HTMLAnchorElement.prototype.click = function () {
+        window.mailLinks.push(this.href);
+      };
+      Object.defineProperty(navigator, "clipboard", {
+        value: { writeText: async (text) => (window.copied = text) },
+      });
+    });
+  });
+
+  async function generate(page) {
+    await page.locator("#thoughts").fill("Private notes for Sam");
+    await page.locator("#generate").click();
+    await expect(page.locator("#output")).toHaveValue(/Hello Sam/);
+  }
+
+  test("builds only encoded recipient, subject and body, with CRLF line breaks", async ({
+    page,
+  }) => {
+    const links = await page.evaluate(async () => {
+      const { buildMailto } = await import("/static/mailto.js");
+      return [
+        buildMailto({
+          to: "alex+mlh@example.com",
+          subject: "Café & plan #2 &bcc=other@example.com",
+          body: " 100% + 😄\nA\rB\r\nC &? ",
+        }),
+        buildMailto({ to: "", subject: "", body: "Only me" }),
+      ];
+    });
+    const url = new URL(links[0]);
+    expect(url.protocol).toBe("mailto:");
+    expect(decodeURIComponent(url.pathname)).toBe("alex+mlh@example.com");
+    expect([...url.searchParams]).toEqual([
+      ["subject", "Café & plan #2 &bcc=other@example.com"],
+      ["body", " 100% + 😄\r\nA\r\nB\r\nC &? "],
+    ]);
+    expect(links[1]).toBe("mailto:?body=Only%20me");
+  });
+
+  test("rejects invalid recipients and header controls", async ({ page }) => {
+    const accepted = await page.evaluate(async () => {
+      const { buildMailto } = await import("/static/mailto.js");
+      const invalid = [
+        ...[
+          "sam",
+          "a@b.com,c@d.com",
+          "a@b.com; c@d.com",
+          "a@bad domain.com",
+          "bad..name@x.com",
+          "a@-bad.com",
+          "a@@example.org",
+          "a@example.org\nBcc:b@example.org",
+          "\ta@example.org",
+        ].map((to) => ({ to })),
+        ...["One\nTwo", "a\rBcc: other", "hello\u0000", "A\u007fB"].map(
+          (subject) => ({ subject }),
+        ),
+      ];
+      return invalid.filter((fields) => {
+        try {
+          buildMailto({ to: "", subject: "", body: "Hello", ...fields });
+          return true;
+        } catch {
+          return false;
+        }
+      });
+    });
+    expect(accepted).toEqual([]);
+  });
+
+  test("keeps addresses and edits per draft, out of generation and storage, then clears them", async ({
+    page,
+  }) => {
+    const payloads = [];
+    page.on("request", (r) => {
+      if (r.method() === "POST") payloads.push(r.postDataJSON());
+    });
+    const open = page.getByRole("button", { name: "Open in Mail" });
+    const to = page.getByLabel("To", { exact: true });
+    const subject = page.getByLabel("Subject", { exact: true });
+    await expect(open).toBeHidden();
+    await generate(page);
+    const options = page.locator("#mail-options summary");
+    await expect(options).toHaveText("Add recipient or subject");
+    await options.press("Enter");
+    await page.keyboard.press("Tab");
+    await expect(to).toBeFocused();
+    await to.fill("alex+mlh@example.com");
+    await subject.fill("Café & plan #2");
+    await page.locator("#output").fill(" My edit\n100% ");
+    await page.locator("#generate").click();
+    await expect(page.locator("#draft-position")).toHaveText("Draft 2 of 2");
+    await page.getByText("Add recipient or subject", { exact: true }).click();
+    await expect(to).toHaveValue("");
+    await expect(subject).toHaveValue("");
+    await to.fill("b@example.org");
+    await subject.fill("Second");
+    await page.locator("#output").fill("Draft B");
+    await page.locator("#previous-draft").click();
+    await expect(to).toHaveValue("alex+mlh@example.com");
+    await expect(subject).toHaveValue("Café & plan #2");
+    await expect(page.locator("#output")).toHaveValue(" My edit\n100% ");
+    await options.click();
+    await expect(options).toContainText("alex+mlh@example.com");
+    await open.press("Enter");
+    await page.locator("#next-draft").click();
+    await expect(to).toHaveValue("b@example.org");
+    await expect(subject).toHaveValue("Second");
+    await expect(page.locator("#output")).toHaveValue("Draft B");
+    await open.click();
+    const links = await page.evaluate(() => window.mailLinks);
+    expect(links).toHaveLength(2);
+    expect(decodeURIComponent(links[0])).toBe(
+      "mailto:alex+mlh@example.com?subject=Café & plan #2&body= My edit\r\n100% ",
+    );
+    expect(links[1]).toBe("mailto:b@example.org?subject=Second&body=Draft%20B");
+    expect(payloads).toHaveLength(2);
+    for (const payload of payloads)
+      expect(payload).toEqual({
+        thoughts: "Private notes for Sam",
+        tone: "professional",
+        context: "",
+        locale: "en-US",
+      });
+    expect(
+      await page.evaluate(() =>
+        Object.keys({ ...localStorage, ...sessionStorage }).filter(
+          (k) => k !== "letterwell-locale",
+        ),
+      ),
+    ).toEqual([]);
+    page.once("dialog", (d) => d.accept());
+    await page.locator("#clear-drafts").click();
+    await expect(open).toBeHidden();
+    await expect(page.locator("#mail-to")).toHaveValue("");
+    await expect(page.locator("#mail-subject")).toHaveValue("");
+  });
+
+  test("uses submitted context even after removal and keeps the reply copyable", async ({
+    page,
+  }) => {
+    await page.locator(".context summary").click();
+    await page.locator("#context").fill("Original");
+    await page.locator("#thoughts").fill("Thanks");
+    const pending = new Promise((resolve) =>
+      page.route("**/api/generate", resolve),
+    );
+    await page.locator("#generate").click();
+    const route = await pending;
+    await page.locator("#remove-context").click();
+    await page.locator("#thoughts").fill("New message");
+    await route.fulfill({ json: { text: "A reply" } });
+    await page.locator("#output").fill("Edited reply");
+    const copy = page.getByRole("button", { name: "Copy reply" });
+    await expect(page.locator("#open-mail")).toBeHidden();
+    await expect(page.locator("#mail-options")).toBeHidden();
+    await copy.click();
+    expect(await page.evaluate(() => window.copied)).toBe("Edited reply");
+    await page.locator("#locale").selectOption("es-ES");
+    await expect(page.locator("#copy")).toHaveText("Copiar respuesta");
+    await page.unroute("**/api/generate");
+    await generate(page);
+    await page.locator(".context summary").click();
+    await page.locator("#context").fill("Next original");
+    await expect(page.locator("#open-mail")).toHaveText("Abrir en Mail");
+    await expect(page.locator("#open-mail")).toBeVisible();
+    await page.locator("#previous-draft").click();
+    await expect(page.locator("#open-mail")).toBeHidden();
+    await expect(page.locator("#copy")).toHaveText("Copiar respuesta");
+  });
+
+  test("a delayed copy never marks another draft as copied", async ({
+    page,
+  }) => {
+    await generate(page);
+    await page.locator(".context summary").click();
+    await page.locator("#context").fill("Original");
+    await page.locator("#generate").click();
+    await expect(page.locator("#copy")).toHaveText("Copy reply");
+    await page.evaluate(() => {
+      navigator.clipboard.writeText = () =>
+        new Promise((resolve) => {
+          window.finishCopy = resolve;
+        });
+    });
+    await page.locator("#copy").click();
+    await page.locator("#previous-draft").click();
+    await page.evaluate(() => window.finishCopy());
+    expect(await page.locator("#copy").textContent()).toBe("Copy email");
+  });
+
+  test("editing an address during generation keeps the selected draft and focus", async ({
+    page,
+  }) => {
+    await generate(page);
+    await page.locator("#mail-options summary").click();
+    const pending = new Promise((resolve) =>
+      page.route("**/api/generate", resolve),
+    );
+    await page.locator("#generate").click();
+    const route = await pending;
+    const to = page.locator("#mail-to");
+    await to.fill("new@example.com");
+    await route.fulfill({ json: { text: "New draft" } });
+    await expect(page.locator("#view-latest")).toBeVisible();
+    await expect(to).toBeFocused();
+    await expect(to).toHaveValue("new@example.com");
+    await page.locator("#view-latest").click();
+    await expect(to).toHaveValue("");
+  });
+
+  test("refuses a multiline header paste without silently changing a field", async ({
+    page,
+  }) => {
+    await generate(page);
+    await page.locator("#mail-options summary").click();
+    const subject = page.locator("#mail-subject");
+    await subject.fill("Keep this");
+    const prevented = await subject.evaluate((field) => {
+      const data = new DataTransfer();
+      data.setData("text/plain", "Meeting\r\nBcc: other@example.com");
+      return !field.dispatchEvent(
+        new ClipboardEvent("paste", { clipboardData: data, cancelable: true }),
+      );
+    });
+    expect(prevented).toBe(true);
+    await expect(subject).toHaveValue("Keep this");
+    await expect(page.locator("#mail-error")).toContainText("single line");
+  });
+
+  test("keeps copy available on invalid input and above the encoded limit", async ({
+    page,
+  }) => {
+    await generate(page);
+    const open = page.locator("#open-mail");
+    const output = page.locator("#output");
+    const problem = page.locator("#mail-error");
+    await page.locator("#mail-options summary").click();
+    await page.locator("#mail-to").fill("bad@");
+    await open.click();
+    await expect(problem).toContainText("one email address");
+    await expect(page.locator("#mail-to")).toBeFocused();
+    await expect(page.locator("#copy")).toBeEnabled();
+    await page.locator("#mail-to").fill("");
+    await output.fill("");
+    await expect(open).toBeDisabled();
+    const exact = "a".repeat(1800 - "mailto:?body=".length);
+    await output.fill(exact);
+    await open.click();
+    expect(
+      await page.evaluate(() => window.mailLinks.map((s) => s.length)),
+    ).toEqual([1800]);
+    const long = exact.slice(1) + "😄";
+    await output.fill(long);
+    await open.click();
+    await expect(problem).toContainText("too long");
+    await page.locator("#locale").selectOption("es-ES");
+    await expect(problem).toContainText("demasiado largo");
+    await page.locator("#copy").click();
+    expect(await page.evaluate(() => window.copied)).toBe(long);
+    expect(await page.evaluate(() => window.mailLinks.length)).toBe(1);
+    await output.fill("Short");
+    await expect(problem).toBeHidden();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  });
 });
