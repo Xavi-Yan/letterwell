@@ -279,6 +279,22 @@
               hidden
               spellcheck="true"
             ></textarea>
+            <div id="draft-source" hidden>
+              <div class="source-row">
+                <span data-i18n="compared"
+                  >Compared with the previous draft</span
+                >
+                <button type="button" id="view-source"></button>
+              </div>
+              <details id="earlier-warnings" hidden>
+                <summary></summary>
+                <p data-i18n="earlierHelp">
+                  These warnings refer to an earlier version, before manual
+                  edits.
+                </p>
+                <div class="warning-items"></div>
+              </details>
+            </div>
             <section id="review" aria-labelledby="review-title" hidden>
               <h3 id="review-title" data-i18n="reviewTitle">
                 Check these details
@@ -286,7 +302,73 @@
               <p data-i18n="reviewHelp">
                 Compare the generated draft with your notes and original email.
               </p>
-              <div id="review-items"></div>
+              <div id="review-items" class="warning-items"></div>
+            </section>
+            <section
+              id="refine"
+              aria-labelledby="refine-title"
+              aria-describedby="refine-privacy"
+              hidden
+            >
+              <h3 id="refine-title" data-i18n="refineTitle">
+                Refine this draft
+              </h3>
+              <p class="hint" id="refine-privacy" data-i18n="refinePrivacy">
+                Refining sends this draft and your edits to Anthropic.
+              </p>
+              <div class="refine-actions">
+                <button type="button" data-refine="shorter" data-i18n="shorter">
+                  Shorter
+                </button>
+                <button type="button" data-refine="warmer" data-i18n="warmer">
+                  Warmer
+                </button>
+                <button type="button" data-refine="grammar" data-i18n="grammar">
+                  Fix grammar
+                </button>
+              </div>
+              <details id="refine-options">
+                <summary data-i18n="moreOptions">More options</summary>
+                <div class="refine-actions">
+                  <button
+                    type="button"
+                    data-refine="formal"
+                    data-i18n="moreFormal"
+                  >
+                    More formal
+                  </button>
+                  <button
+                    type="button"
+                    data-refine="natural"
+                    data-i18n="natural"
+                  >
+                    More natural
+                  </button>
+                </div>
+                <label for="refine-instruction" data-i18n="customEdit"
+                  >Custom instruction</label
+                >
+                <textarea
+                  id="refine-instruction"
+                  rows="2"
+                  autocomplete="off"
+                  aria-describedby="instruction-count"
+                  data-placeholder="customExample"
+                ></textarea>
+                <div class="refine-actions">
+                  <span id="instruction-count"></span>
+                  <button
+                    type="button"
+                    data-refine="custom"
+                    data-i18n="applyEdit"
+                    disabled
+                  >
+                    Apply instruction
+                  </button>
+                </div>
+              </details>
+              <p id="refine-limit" hidden></p>
+              <p id="refine-error" role="alert" class="error" hidden></p>
             </section>
             <details id="mail-options" hidden>
               <summary>

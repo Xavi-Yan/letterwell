@@ -843,3 +843,284 @@ test.describe("mail handoff", () => {
     ).toBe(true);
   });
 });
+
+test.describe("refine draft", () => {
+  const preset = (page, style) => page.locator(`[data-refine="${style}"]`);
+  async function generate(page, notes = "Private notes") {
+    await page.locator("#thoughts").fill(notes);
+    await page.locator("#generate").click();
+    await expect(page.locator("#output")).toHaveValue(/Hello Sam/);
+    await expect(page.locator("#refine")).toBeVisible();
+  }
+
+  test("appends a revision of edited draft 1 with its language, address and earlier warnings", async ({
+    page,
+  }) => {
+    await expect(page.locator("#refine")).toBeHidden();
+    await generate(page, "Check the $250 fee");
+    await expect(page.locator("#review")).toContainText("$250");
+    const output = page.locator("#output");
+    const edited = "  Dear Sam, I agree to $500.\nSincerely, Alex  ";
+    await output.fill(edited);
+    await page.locator("#mail-options summary").click();
+    await page.locator("#mail-to").fill("private@example.com");
+    await page.locator("#mail-subject").fill("Private subject");
+    await page.locator("#locale").selectOption("es-ES");
+    await page.locator(".context summary").click();
+    await page.locator("#context").fill("Unrelated private email");
+    await generate(page, "Other notes");
+    await page.locator("#previous-draft").click();
+    const requests = [];
+    await page.route("**/api/generate", (route) => {
+      requests.push(route.request());
+      return route.fulfill({ json: { text: "Thanks, Sam. I agree to $500." } });
+    });
+    await expect(page.locator("#refine")).toContainText("Anthropic");
+    await preset(page, "shorter").press("Enter");
+    await expect(page.locator("#draft-position")).toHaveText("Borrador 3 de 3");
+    expect(requests).toHaveLength(1);
+    expect(requests[0].headers()["x-access-token"]).toBe(
+      "browser-test-password",
+    );
+    expect(requests[0].postDataJSON()).toEqual({
+      action: "refine",
+      style: "shorter",
+      draft: edited,
+      locale: "en-US",
+    });
+    await expect(output).toHaveValue("Thanks, Sam. I agree to $500.");
+    await expect(page.locator("#mail-to")).toHaveValue("private@example.com");
+    await expect(page.locator("#mail-subject")).toHaveValue("Private subject");
+    await expect(page.locator("#open-mail")).toBeVisible();
+    await expect(page.locator("#review")).toBeHidden();
+    await expect(page.locator("#draft-source")).toContainText(
+      "borrador anterior",
+    );
+    await page.locator("#locale").selectOption("en-US");
+    await expect(page.locator("#draft-source")).toContainText(
+      "Compared with the previous draft",
+    );
+    await expect(page.locator("#earlier-warnings summary")).toContainText(
+      "draft 1",
+    );
+    await page.locator("#earlier-warnings summary").click();
+    await expect(page.locator("#earlier-warnings")).toContainText("$250");
+    await page.locator("#view-source").click();
+    await expect(output).toHaveValue(edited);
+    await expect(page.locator("#draft-position")).toHaveText("Draft 1 of 3");
+    await page.locator("#next-draft").click();
+    await expect(page.locator("#copy")).toHaveText("Copy reply");
+    expect(requests).toHaveLength(1);
+  });
+
+  test("uses custom instructions only on explicit request and carries reply mode forward", async ({
+    page,
+  }) => {
+    await page.locator(".context summary").click();
+    await page.locator("#context").fill("Original");
+    await generate(page);
+    await page.locator("#remove-context").click();
+    const requests = [];
+    page.on("request", (r) => {
+      if (r.method() === "POST") requests.push(r.postDataJSON());
+    });
+    const more = page.locator("#refine-options summary");
+    await more.press("Enter");
+    for (const style of ["formal", "natural"])
+      await expect(preset(page, style)).toBeEnabled();
+    const instruction = page.locator("#refine-instruction");
+    const apply = preset(page, "custom");
+    await instruction.fill("  ");
+    await expect(apply).toBeDisabled();
+    await instruction.fill("😀".repeat(501));
+    await expect(apply).toBeDisabled();
+    await instruction.fill("😀".repeat(500));
+    await expect(apply).toBeEnabled();
+    await instruction.fill("Use a gentler greeting");
+    expect(requests).toEqual([]);
+    const draft = await page.locator("#output").inputValue();
+    await apply.click();
+    await expect(page.locator("#draft-position")).toHaveText("Draft 2 of 2");
+    expect(requests).toEqual([
+      {
+        action: "refine",
+        style: "custom",
+        draft,
+        locale: "en-US",
+        instruction: "Use a gentler greeting",
+      },
+    ]);
+    await expect(instruction).toHaveValue("");
+    await expect(page.locator("#copy")).toHaveText("Copy reply");
+    await page.locator("#thoughts").press("Control+Enter");
+    await expect(page.locator("#draft-position")).toHaveText("Draft 3 of 3");
+    expect(requests[1]).toEqual({
+      thoughts: "Private notes",
+      tone: "professional",
+      context: "",
+      locale: "en-US",
+    });
+    await expect(page.locator("#open-mail")).toBeVisible();
+    await expect(page.locator("#draft-source")).toBeHidden();
+  });
+
+  test("checks the submitted draft and keeps earlier warnings through multiple refinements", async ({
+    page,
+  }) => {
+    await generate(page, "Budget $250");
+    await page.locator("#output").fill("Budget $500");
+    await preset(page, "grammar").click();
+    await expect(page.locator("#review")).toContainText("$500");
+    await expect(page.locator("#review")).not.toContainText("$250");
+    await expect(page.locator("#draft-source")).toContainText(
+      "Compared with the previous draft",
+    );
+    await preset(page, "warmer").click();
+    await expect(page.locator("#draft-position")).toHaveText("Draft 3 of 3");
+    await expect(page.locator("#earlier-warnings summary")).toContainText(
+      "draft 2",
+    );
+    await page.locator("#view-source").click();
+    await expect(page.locator("#earlier-warnings summary")).toContainText(
+      "draft 1",
+    );
+    await page.locator("#view-source").click();
+    await expect(page.locator("#output")).toHaveValue("Budget $500");
+  });
+
+  test("blocks duplicate submits, keeps later typing and snapshots the original address", async ({
+    page,
+  }) => {
+    await generate(page);
+    await page.locator("#mail-options summary").click();
+    const to = page.locator("#mail-to");
+    await to.fill("first@example.com");
+    const requests = [];
+    await page.route("**/api/generate", (route) => {
+      requests.push(route);
+    });
+    await page.evaluate(() => {
+      document.querySelector('[data-refine="warmer"]').click();
+      document.querySelector('[data-refine="shorter"]').click();
+      document.querySelector("#email-form").requestSubmit();
+    });
+    await expect(page.locator("#generate")).toBeDisabled();
+    await expect(preset(page, "grammar")).toBeDisabled();
+    await expect(page.locator("#clear-drafts")).toBeDisabled();
+    await to.fill("later@example.com");
+    const output = page.locator("#output");
+    await output.fill("Still writing.");
+    await output.press("ArrowLeft");
+    expect(requests).toHaveLength(1);
+    await requests[0].fulfill({ json: { text: "Warmer version" } });
+    await expect(page.locator("#view-latest")).toBeVisible();
+    await expect(output).toBeFocused();
+    expect(await output.evaluate((el) => el.selectionStart)).toBe(13);
+    await expect(output).toHaveValue("Still writing.");
+    await expect(to).toHaveValue("later@example.com");
+    await page.locator("#view-latest").click();
+    await expect(output).toHaveValue("Warmer version");
+    await expect(to).toHaveValue("first@example.com");
+    await page.locator("#view-source").click();
+    await expect(output).toHaveValue("Still writing.");
+    expect(requests).toHaveLength(1);
+  });
+
+  test("navigating mid-request keeps the chosen draft and links to the real source", async ({
+    page,
+  }) => {
+    await generate(page);
+    const output = page.locator("#output");
+    await output.fill("First version");
+    await generate(page);
+    await output.fill("Second version");
+    await page.locator("#refine-options summary").click();
+    await page.locator("#refine-instruction").fill("Unused edit");
+    const pending = new Promise((resolve) =>
+      page.route("**/api/generate", resolve),
+    );
+    await preset(page, "natural").click();
+    const route = await pending;
+    expect(route.request().postDataJSON()).toEqual({
+      action: "refine",
+      style: "natural",
+      draft: "Second version",
+      locale: "en-US",
+    });
+    await page.locator("#previous-draft").click();
+    await expect(page.locator("#refine-instruction")).toHaveValue("");
+    await route.fulfill({ json: { text: "Refined second version" } });
+    await expect(page.locator("#view-latest")).toBeVisible();
+    await expect(output).toHaveValue("First version");
+    await page.locator("#view-latest").click();
+    await expect(output).toHaveValue("Refined second version");
+    await page.locator("#view-source").click();
+    await expect(output).toHaveValue("Second version");
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.locator("#clear-drafts").click();
+    await expect(page.locator("#refine")).toBeHidden();
+    await expect(page.locator("#draft-source")).toBeHidden();
+  });
+
+  test("uses config limits, preserves oversized drafts and honors the access password", async ({
+    page,
+  }) => {
+    await page.route("**/api/config", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        json: {
+          ...(await response.json()),
+          max_draft_length: 8,
+          max_instruction_length: 4,
+        },
+      });
+    });
+    await page.reload();
+    await page.locator("#access-token").fill("browser-test-password");
+    await generate(page);
+    const output = page.locator("#output");
+    const shorter = preset(page, "shorter");
+    await expect(shorter).toBeDisabled();
+    await expect(page.locator("#refine-limit")).toContainText("8");
+    await expect(page.locator("#copy")).toBeEnabled();
+    await output.fill("  ");
+    await expect(shorter).toBeDisabled();
+    await output.fill("😀".repeat(8));
+    await expect(shorter).toBeEnabled();
+    await page.locator("#refine-options summary").click();
+    await page.locator("#refine-instruction").fill("12345");
+    await expect(preset(page, "custom")).toBeDisabled();
+    await page.locator("#access-token").fill("");
+    await shorter.click();
+    await expect(page.locator("#access-token")).toBeFocused();
+    await expect(page.locator("#draft-position")).toHaveText("Draft 1 of 1");
+  });
+
+  for (const [code, message] of [
+    ["provider_refusal", "declined"],
+    ["output_truncated", "cut short"],
+  ]) {
+    test(
+      code + " keeps the selected draft and enables retry",
+      async ({ page }) => {
+        await generate(page);
+        await page.locator("#output").fill("Keep my edits");
+        await page.route("**/api/generate", (route) =>
+          route.fulfill({
+            status: code === "provider_refusal" ? 422 : 502,
+            json: { code },
+          }),
+        );
+        await preset(page, "grammar").click();
+        await expect(page.locator("#refine-error")).toContainText(message);
+        await expect(page.locator("#output")).toHaveValue("Keep my edits");
+        await expect(page.locator("#draft-position")).toHaveText(
+          "Draft 1 of 1",
+        );
+        await expect(preset(page, "grammar")).toBeEnabled();
+        await expect(page.locator("#generate")).toBeEnabled();
+      },
+    );
+  }
+});
