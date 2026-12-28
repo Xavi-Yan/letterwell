@@ -1,0 +1,5 @@
+From: Sarah <sarah@example.com>
+Subject: HTML only
+Content-Type: text/html
+
+<img src="https://example.invalid/email"><script>alert(1)</script>

@@ -23,7 +23,10 @@ letterwell = "letterwell.__main__:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-letterwell = ["templates/*.html", "static/*.js", "static/*.css", "static/*.svg"]
+letterwell = [
+    "templates/*.html", "static/*.js", "static/*.css", "static/*.svg",
+    "static/vendor/postal-mime/*.js", "static/vendor/postal-mime/LICENSE.txt",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

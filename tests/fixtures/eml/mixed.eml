@@ -1,0 +1,41 @@
+From: Sarah Chen <sender@example.org>
+Reply-To: private@example.org
+Subject: Meeting <img src="https://example.invalid/header">
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary=outer
+
+--outer
+Content-Type: multipart/alternative; boundary=choice
+
+--choice
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: base64
+
+Q2FuIHdlIG1lZXQgRnJpZGF5Pw==
+--choice
+Content-Type: text/html
+
+<img src="https://example.invalid/image">HTML_SENTINEL
+--choice--
+--outer
+Content-Type: text/html
+
+<img src="https://example.invalid/other">MORE_HTML_SENTINEL
+--outer
+Content-Type: text/plain
+Content-Disposition: attachment; filename="notes.txt"
+
+ATTACHMENT_SENTINEL
+--outer
+Content-Type: text/plain; name="secret.txt"
+
+NAMED_ATTACHMENT_SENTINEL
+--outer
+Content-Type: message/rfc822
+Content-Disposition: inline
+
+From: nested@example.org
+Subject: Nested message
+
+NESTED_SENTINEL
+--outer--

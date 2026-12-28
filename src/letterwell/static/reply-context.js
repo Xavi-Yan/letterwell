@@ -1,3 +1,5 @@
+import { setupEmailImport } from "./eml.js";
+
 // Only an explicit click reads the clipboard. The textarea remains the source
 // of truth for generation, including when its disclosure is collapsed.
 async function readClipboardText() {
@@ -17,8 +19,23 @@ export function setupReplyContext(t, onPendingChange) {
   const message = $("context-message");
   let configured = false;
   let revision = 0;
-  let pending = false;
+  let pending = null;
   let notice = "";
+
+  const email = setupEmailImport(field, {
+    begin: () => begin("file"),
+    cancel: invalidate,
+    failed(key) {
+      invalidate();
+      showProblem(key);
+    },
+    finish(text, requestedRevision) {
+      if (offerContext(text, "file", requestedRevision)) {
+        invalidate();
+        field.focus();
+      }
+    },
+  });
 
   function render() {
     const included = Boolean(field.value.trim());
@@ -30,9 +47,10 @@ export function setupReplyContext(t, onPendingChange) {
     details.classList.toggle("included", included);
     paste.hidden = included;
     replace.hidden = !included;
-    paste.disabled = replace.disabled = pending || !configured;
+    paste.disabled = replace.disabled = Boolean(pending) || !configured;
+    email.render(paste.disabled);
     $("remove-context").hidden = !included;
-    $("context-pending").hidden = !pending;
+    $("context-pending").hidden = pending !== "clipboard";
     message.hidden = !notice;
     message.textContent =
       notice === "contextLong" ? t(notice)(limit) : notice ? t(notice) : "";
@@ -47,7 +65,8 @@ export function setupReplyContext(t, onPendingChange) {
   // A cancelled read can still settle after another paste has started.
   function invalidate() {
     revision++;
-    pending = false;
+    email.clear();
+    pending = null;
     notice = "";
     render();
     onPendingChange();
@@ -60,33 +79,40 @@ export function setupReplyContext(t, onPendingChange) {
     field.focus();
   }
 
-  function offerContext(text, requestedRevision) {
+  function offerContext(text, source, requestedRevision) {
     if (requestedRevision !== revision) return;
     const value = normalize(text);
     if (!value.trim()) return showProblem("contextEmpty");
     if (value.length > field.maxLength) return showProblem("contextLong");
-    if (field.value.trim() && !confirm(t("confirmReplace"))) return;
+    const question = source === "file" ? "emlReplace" : "confirmReplace";
+    if (field.value.trim() && !confirm(t(question))) return;
     field.value = value;
     details.open = true;
+    return true;
+  }
+
+  function begin(source) {
+    revision++;
+    pending = source;
+    notice = "";
+    render();
+    onPendingChange();
+    return revision;
   }
 
   async function importContext() {
     if (pending) return;
-    const requestedRevision = ++revision;
-    pending = true;
-    notice = "";
-    render();
-    onPendingChange();
+    const requestedRevision = begin("clipboard");
     cancel.focus();
     try {
       const text = await readClipboardText();
-      offerContext(text, requestedRevision);
+      offerContext(text, "clipboard", requestedRevision);
     } catch {
       if (requestedRevision === revision) showProblem("contextUnavailable");
     } finally {
       if (requestedRevision === revision) {
         const restoreFocus = document.activeElement === cancel;
-        pending = false;
+        pending = null;
         render();
         onPendingChange();
         if (restoreFocus) summary.focus();
@@ -127,7 +153,7 @@ export function setupReplyContext(t, onPendingChange) {
     render,
     setLimit,
     get pending() {
-      return pending;
+      return Boolean(pending);
     },
   };
 }

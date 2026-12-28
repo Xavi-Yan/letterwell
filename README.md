@@ -40,7 +40,7 @@ are billed to the host's Anthropic account.
 - Professional, warm, concise, formal, casual, and persuasive tones.
 - English/Spanish interface and output; automatic initial language selection and
   an explicit language switcher.
-- Optional original email with clipboard import and manual entry, editable output, one-click copying,
+- Optional original email with clipboard import, local `.eml` preview and manual entry, editable output, one-click copying,
   Cmd/Ctrl+Enter; responsive desktop and mobile layouts.
 - Draft history with separate edits, review warnings, recipient and subject for each version.
 - Open new messages in the default mail app or copy the full edited body.
@@ -442,6 +442,30 @@ edit the original email to ignore a late clipboard result. If a paste would
 exceed the displayed limit, shorten the text and try again. Letterwell keeps
 the existing message instead of inserting a partial email.
 
+### Importing a saved email
+
+Choose **Import .eml** or drop one saved message into the reply area. Review
+the sender, subject and editable plain text. You can shorten a long message
+to fit the original-email limit. Choose **Use as original email** to insert
+the reviewed text. Replacing an existing email requires confirmation.
+**Cancel import** discards the preview. Editing the original email during
+an import also cancels it.
+
+The file stays on your device. Letterwell displays headers as plain text,
+ignores attachments and nested messages, and never uses the sender as a
+recipient. Links and remote images in the message are never opened.
+Only the reviewed text enters the original-email field. **Write my email**
+then sends that field with your notes. Check for private information in
+quoted threads and signatures before generating.
+
+The importer accepts one `.eml` file up to 2 MiB and selects the first
+eligible `text/plain` body. It skips named files and attachments. HTML-only
+messages, unsupported formats such as `.msg`, and unreadable messages need
+manual entry. Copy the visible text from your mail app and paste it into
+**Original email**. Parsing runs for at most five seconds in a dedicated
+browser worker, with a 128 KiB combined header budget, 100 MIME parts and
+12 levels of nesting. The parser counts a minimum of 64 bytes per header line.
+
 ### Opening a draft in your mail app
 
 For a new message, choose **Add recipient or subject** to enter one plain
@@ -590,6 +614,30 @@ editing. **View draft** takes you back to the source version. A repeated
 mistake can escape this comparison. Expand the earlier warnings to see
 details flagged before the refinement, even if the new check found none.
 
+### Updating the bundled email parser
+
+The wheel and Docker image include the browser ES modules and license from
+[PostalMime 4.3.1](https://www.npmjs.com/package/postal-mime/v/4.3.1)
+(MIT-0) under `src/letterwell/static/vendor/postal-mime/`. The worker loads
+them from Letterwell only after file selection. No CDN, Node runtime or
+content security policy exception is needed.
+
+To reproduce the checked-in files from the repository root, run these commands.
+
+```bash
+npm pack postal-mime@4.3.1 --ignore-scripts --pack-destination /tmp
+python3 scripts/vendor_postal_mime.py /tmp/postal-mime-4.3.1.tgz
+git diff -- src/letterwell/static/vendor/postal-mime/
+```
+
+For an upgrade, review the upstream license and changes. Verify the release
+and its `dist.integrity` value on npm before updating the version and SHA-512
+in the script. The script checks the archive before copying the unbundled
+modules and removes source map references. Check for obsolete modules when
+upgrading. The worker uses the pinned parser’s internal MIME tree because
+its combined text can contain HTML-derived text. Recheck that interface
+and run `npx playwright test -g "eml import"` before shipping an update.
+
 ## Operations, updates, and rollback
 
 ### Logs and health
@@ -723,7 +771,7 @@ npm run format:check
 The browser test server uses a **fake provider and fake key** and never reads
 `.env`. Python tests also isolate configuration and fake the external HTTP
 boundary. Browser tests cover desktop/mobile layouts, generation through the
-app, all tones, Spanish output requests, clipboard import and removal,
+app, all tones, Spanish output requests, local email file preview, clipboard import and removal,
 draft-specific mail links, refinement, warning history, copying edited text, safe text display,
 errors, and repeated shortcuts. Python tests cover contracts, key configuration,
 provider failures/deadlines, passwords, request sizes, limits, and concurrency.

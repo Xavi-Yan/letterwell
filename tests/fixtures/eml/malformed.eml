@@ -1,0 +1,8 @@
+Subject: Missing boundary
+Content-Type: multipart/mixed
+
+--broken
+Content-Type: text/plain
+Content-Disposition: attachment
+
+ATTACHMENT_SENTINEL

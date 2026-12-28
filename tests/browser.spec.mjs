@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { test, expect } from "@playwright/test";
 
 test.beforeEach(async ({ page }) => {
@@ -1123,4 +1125,259 @@ test.describe("refine draft", () => {
       },
     );
   }
+});
+
+test.describe("eml import", () => {
+  const fixture = (name) =>
+    new URL("./fixtures/eml/" + name + ".eml", import.meta.url);
+  const file = (text, name = "message.eml") => ({
+    name,
+    mimeType: "message/rfc822",
+    buffer: Buffer.from(text),
+  });
+  const choose = (page, name) =>
+    page.locator("#eml-file").setInputFiles(fileURLToPath(fixture(name)));
+  const preview = (page) => page.locator("#eml-text");
+  const use = (page) => page.locator("#eml-use");
+
+  test("picker loads a local worker on demand and submits only the reviewed plain part", async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    const requests = [];
+    context.on("request", (r) => requests.push(r));
+    await page.reload();
+    await page.locator("#access-token").fill("browser-test-password");
+    await page.locator("#thoughts").fill("Friday works");
+    const picker = page.getByRole("button", { name: "Import .eml" });
+    await expect(picker).toBeEnabled();
+    expect(requests.some((r) => /eml-worker|postal-mime/.test(r.url()))).toBe(
+      false,
+    );
+    const selecting = page.waitForEvent("filechooser");
+    await picker.press("Enter");
+    await (await selecting).setFiles(fileURLToPath(fixture("mixed")));
+    await expect(preview(page)).toHaveValue("Can we meet Friday?");
+    await expect(page.locator("#eml-from")).toContainText("sender@example.org");
+    await expect(page.locator("#eml-subject")).toContainText("<img src=");
+    await expect(page.locator("#eml-preview img")).toHaveCount(0);
+    await expect(page.locator("#context")).toHaveValue("");
+    await expect(page.locator("#generate")).toBeDisabled();
+    await page.locator("#thoughts").press("Control+Enter");
+    expect(requests.filter((r) => r.method() !== "GET")).toEqual([]);
+    expect(
+      requests.every(
+        (r) => new URL(r.url()).origin === new URL(baseURL).origin,
+      ),
+    ).toBe(true);
+    expect(requests.some((r) => r.url().endsWith("/eml-worker.js"))).toBe(true);
+    await preview(page).fill("Can we meet Friday? After 2.");
+    await use(page).press("Enter");
+    await expect(page.locator("#context")).toHaveValue(
+      "Can we meet Friday? After 2.",
+    );
+    await expect(preview(page)).toHaveValue("");
+    await expect(page.locator("#eml-from")).toBeEmpty();
+    await expect(page.locator("#eml-subject")).toBeEmpty();
+    await expect(page.locator("#eml-file")).toHaveValue("");
+    expect(requests.filter((r) => r.method() === "POST")).toHaveLength(0);
+    await page.locator("#generate").click();
+    await expect(page.locator("#output")).toHaveValue(/Hello Sam/);
+    const posts = requests.filter((r) => r.method() === "POST");
+    expect(posts).toHaveLength(1);
+    expect(posts[0].postDataJSON()).toEqual({
+      thoughts: "Friday works",
+      tone: "professional",
+      context: "Can we meet Friday? After 2.",
+      locale: "en-US",
+    });
+    await expect(page.locator("#copy")).toHaveText("Copy reply");
+    await expect(page.locator("#mail-to")).toHaveValue("");
+    expect(
+      requests.every(
+        (r) => new URL(r.url()).origin === new URL(baseURL).origin,
+      ),
+    ).toBe(true);
+  });
+
+  test("drop decodes Spanish headers and quoted printable text, then cancel clears the preview", async ({
+    page,
+  }) => {
+    await page.locator("#locale").selectOption("es-ES");
+    await page.locator("#thoughts").fill("Aceptar");
+    await expect(page.locator("#eml-open")).toBeEnabled();
+    const transfer = await page.evaluateHandle(
+      (text) => {
+        const data = new DataTransfer();
+        data.items.add(
+          new File([text], "carta.EML", { type: "message/rfc822" }),
+        );
+        return data;
+      },
+      readFileSync(fixture("spanish"), "utf8"),
+    );
+    await page
+      .locator(".reply-context")
+      .dispatchEvent("drop", { dataTransfer: transfer });
+    await expect(page.locator("#eml-from")).toContainText("Lucía García");
+    await expect(page.locator("#eml-subject")).toHaveText(
+      "Invitación al equipo",
+    );
+    await expect(preview(page)).toHaveValue(/¿Te viene bien.*14:30/);
+    await expect(use(page)).toHaveText("Usar como correo original");
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await page.locator("#eml-cancel").press("Enter");
+    await expect(preview(page)).toHaveValue("");
+    await expect(page.locator("#eml-from")).toBeEmpty();
+    await expect(page.locator("#context")).toHaveValue("");
+    await expect(page.locator("#thoughts")).toHaveValue("Aceptar");
+    await expect(page.locator("#generate")).toBeEnabled();
+  });
+
+  test("keeps manual context until confirmed, and invalidates a preview on newer edits", async ({
+    page,
+  }) => {
+    await page.locator(".context summary").click();
+    const original = page.locator("#context");
+    await original.fill("Existing context");
+    await choose(page, "plain");
+    await expect(preview(page)).toHaveValue(/We’d love/);
+    page.once("dialog", (d) => d.dismiss());
+    await use(page).click();
+    await expect(original).toHaveValue("Existing context");
+    await original.fill("New text");
+    await expect(preview(page)).toBeHidden();
+    await choose(page, "plain");
+    await expect(preview(page)).toBeVisible();
+    page.once("dialog", (d) => d.accept());
+    await use(page).click();
+    await expect(original).toHaveValue(/We’d love/);
+    await expect(preview(page)).toBeHidden();
+  });
+
+  test("rejects HTML, attachments and malformed input with a manual fallback", async ({
+    page,
+  }) => {
+    await page.locator(".context summary").click();
+    await page.locator("#context").fill("Keep me");
+    for (const name of ["html", "attachment", "malformed"]) {
+      await choose(page, name);
+      await expect(page.locator("#context-message")).toContainText(
+        name === "html" ? /HTML/ : /paste/i,
+      );
+      await expect(page.locator("#context")).toHaveValue("Keep me");
+      await expect(page.locator("#context")).toBeFocused();
+      await expect(preview(page)).toBeHidden();
+      await expect(page.locator("#generate")).toBeEnabled();
+    }
+    await page.locator("#locale").selectOption("es-ES");
+    await expect(page.locator("#context-message")).toContainText(/pega/i);
+  });
+
+  test("checks size, extension and file count before starting a worker", async ({
+    page,
+  }) => {
+    await page.evaluate(() => {
+      window.workers = 0;
+      window.Worker = class {
+        constructor() {
+          window.workers++;
+        }
+      };
+    });
+    const input = page.locator("#eml-file");
+    await input.setInputFiles(file("a".repeat(2 * 1024 * 1024 + 1)));
+    await expect(page.locator("#context-message")).toContainText("2 MiB");
+    await input.setInputFiles(file("Text", "test.msg"));
+    await expect(page.locator("#context-message")).toContainText(".eml");
+    const transfer = await page.evaluateHandle(() => {
+      const data = new DataTransfer();
+      for (const name of ["first.eml", "second.eml"])
+        data.items.add(new File(["data"], name));
+      return data;
+    });
+    await page
+      .locator(".reply-context")
+      .dispatchEvent("drop", { dataTransfer: transfer });
+    await expect(page.locator("#context-message")).toContainText("one .eml");
+    expect(await page.evaluate(() => window.workers)).toBe(0);
+  });
+
+  test("rejects broken headers, excessive MIME parts and oversized headers", async ({
+    page,
+  }) => {
+    const input = page.locator("#eml-file");
+    for (const text of [
+      "Subject: No separator\nThis is not a properly separated body",
+      "Subject: " + "x".repeat(128 * 1024) + "\n\nBody",
+      "Subject: Excessive parts\nContent-Type: multipart/mixed; boundary=b\n\n" +
+        "--b\nContent-Type: text/plain\n\nHello\n".repeat(100) +
+        "--b--",
+    ]) {
+      await input.setInputFiles(file(text));
+      await expect(page.locator("#context-message")).toContainText(/paste/i);
+      await expect(preview(page)).toBeHidden();
+      await expect(page.locator("#context")).toHaveValue("");
+    }
+  });
+
+  test("lets the writer shorten a long body without truncating it", async ({
+    page,
+  }) => {
+    const long = "x".repeat(10001);
+    await page
+      .locator("#eml-file")
+      .setInputFiles(file("Subject: Long\r\n\r\n" + long));
+    await expect(preview(page)).toHaveValue(long);
+    await expect(use(page)).toBeDisabled();
+    await expect(page.locator("#eml-count")).toContainText("10,001");
+    await preview(page).fill(" ");
+    await expect(use(page)).toBeDisabled();
+    await preview(page).fill(long.slice(1));
+    await use(page).click();
+    await expect(page.locator("#context")).toHaveValue(long.slice(1));
+  });
+
+  test("terminates delayed workers on cancel, manual edit and timeout", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    await page.evaluate(() => {
+      window.workers = [];
+      window.Worker = class {
+        constructor() {
+          window.workers.push(this);
+        }
+        postMessage() {}
+        terminate() {
+          this.stopped = true;
+        }
+      };
+    });
+    await page.locator(".context summary").click();
+    await page.locator("#context").fill("Original");
+    await choose(page, "plain");
+    await page.locator("#eml-cancel").click();
+    await choose(page, "plain");
+    await page.locator("#context").fill("New manual edit");
+    await choose(page, "plain");
+    await page.evaluate(() =>
+      window.workers[0].onmessage?.({
+        data: { text: "Late", from: "Old", subject: "Old" },
+      }),
+    );
+    await expect(preview(page)).toBeHidden();
+    await page.clock.fastForward(5100);
+    await expect(page.locator("#context-message")).toContainText(/too long/i);
+    expect(
+      await page.evaluate(() => window.workers.map((w) => w.stopped)),
+    ).toEqual([true, true, true]);
+    await expect(page.locator("#context")).toHaveValue("New manual edit");
+    await expect(page.locator("#generate")).toBeEnabled();
+  });
 });
