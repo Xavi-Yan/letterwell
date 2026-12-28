@@ -1,0 +1,10 @@
+From: Sarah <sarah@example.com>
+Subject: Attachment only
+Content-Type: multipart/mixed; boundary=outer
+
+--outer
+Content-Type: text/plain
+Content-Disposition: attachment; filename=invoice.txt
+
+ATTACHMENT_SENTINEL
+--outer--

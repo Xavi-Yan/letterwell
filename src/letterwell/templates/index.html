@@ -182,6 +182,75 @@
                     Replace from clipboard
                   </button>
                 </details>
+                <input
+                  id="eml-file"
+                  type="file"
+                  accept=".eml,message/rfc822"
+                  hidden
+                />
+                <button
+                  id="eml-open"
+                  type="button"
+                  aria-labelledby="eml-pick"
+                  aria-describedby="eml-drop"
+                  disabled
+                >
+                  <span id="eml-pick" data-i18n="emlImport">Import .eml</span>
+                  <span id="eml-drop" data-i18n="emlDrop"
+                    >or drop a saved email here · 2 MiB max</span
+                  >
+                </button>
+                <div id="eml-panel" hidden>
+                  <span
+                    id="eml-reading"
+                    data-i18n="emlReading"
+                    aria-live="polite"
+                    >Reading email on this device…</span
+                  >
+                  <section id="eml-preview" aria-labelledby="eml-title" hidden>
+                    <h3 id="eml-title" data-i18n="emlPreview">
+                      Review saved email
+                    </h3>
+                    <dl>
+                      <dt data-i18n="emlFrom">From</dt>
+                      <dd id="eml-from" dir="auto"></dd>
+                      <dt data-i18n="mailSubject">Subject</dt>
+                      <dd id="eml-subject" dir="auto"></dd>
+                    </dl>
+                    <p class="hint" id="eml-privacy" data-i18n="emlPrivacy">
+                      Only the text below will be added. The file, headers and
+                      attachments stay on this device.
+                    </p>
+                    <div class="eml-meta">
+                      <label for="eml-text" data-i18n="emlBody"
+                        >Original message</label
+                      ><span id="eml-count"></span>
+                    </div>
+                    <textarea
+                      id="eml-text"
+                      rows="6"
+                      autocomplete="off"
+                      spellcheck="false"
+                      aria-describedby="eml-privacy eml-count eml-long"
+                    ></textarea>
+                    <p id="eml-long" data-i18n="emlLong" hidden>
+                      Shorten the text to fit the limit before adding it.
+                    </p>
+                  </section>
+                  <div class="eml-controls">
+                    <button
+                      type="button"
+                      id="eml-use"
+                      data-i18n="emlUse"
+                      disabled
+                    >
+                      Use as original email
+                    </button>
+                    <button type="button" id="eml-cancel" data-i18n="emlCancel">
+                      Cancel import
+                    </button>
+                  </div>
+                </div>
                 <div id="context-pending" hidden>
                   <span data-i18n="readingContext">Reading clipboard…</span>
                   <button
