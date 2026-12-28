@@ -1,1 +1,6 @@
 src/letterwell/static/vendor/** linguist-vendored
+
+# Keep the Playwright test harness out of GitHub language statistics.
+playwright.config.mjs -linguist-detectable
+tests/browser.spec.mjs -linguist-detectable
+tests/browser_server.py -linguist-detectable
